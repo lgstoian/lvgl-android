@@ -58,18 +58,12 @@ internal class LvglNodeAccessibilityProvider(
 
     private var currentScreen = NO_SCREEN
     private var focusedVirtualId = NO_FOCUS
+    private var accessibilityFocusedVirtualId = NO_FOCUS
     private var attached = false
 
     /** Host-context service used to decide whether any service can receive events. */
     private val accessibilityManager =
         context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-
-    /** Set at the end of construction so no send can race a partial provider. */
-    private var initialized = false
-
-    init {
-        initialized = true
-    }
 
     /** Registers the state observer; safe to call more than once. */
     internal fun attach() {
@@ -87,6 +81,7 @@ internal class LvglNodeAccessibilityProvider(
         mainHandler.post {
             currentScreen = NO_SCREEN
             focusedVirtualId = NO_FOCUS
+            accessibilityFocusedVirtualId = NO_FOCUS
             clearState()
         }
     }
@@ -94,14 +89,13 @@ internal class LvglNodeAccessibilityProvider(
     /** Re-reads the engine's current screen and announces a content change. */
     internal fun refresh() {
         runOnMain {
-            resolveScreen()
+            syncScreen()
             sendHostEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         }
     }
 
     override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
-        val screenId = resolveScreen()
-        val entries = entries(screenId)
+        val entries = entries(currentScreen)
         if (virtualViewId == HOST_VIEW_ID) {
             val info = AccessibilityNodeInfo.obtain(host)
             info.packageName = context.packageName
@@ -119,7 +113,7 @@ internal class LvglNodeAccessibilityProvider(
         text: String,
         virtualViewId: Int,
     ): List<AccessibilityNodeInfo> {
-        val entries = entries(resolveScreen())
+        val entries = entries(currentScreen)
         val candidates = if (virtualViewId == HOST_VIEW_ID) {
             entries
         } else {
@@ -131,48 +125,86 @@ internal class LvglNodeAccessibilityProvider(
     }
 
     override fun findFocus(focus: Int): AccessibilityNodeInfo? {
-        if (focus != AccessibilityNodeInfo.FOCUS_ACCESSIBILITY &&
-            focus != AccessibilityNodeInfo.FOCUS_INPUT
-        ) return null
-        if (focusedVirtualId == NO_FOCUS) return null
-        val entries = entries(resolveScreen())
-        val entry = entries.firstOrNull { it.virtualId == focusedVirtualId } ?: return null
+        val target = when (focus) {
+            AccessibilityNodeInfo.FOCUS_ACCESSIBILITY -> accessibilityFocusedVirtualId
+            AccessibilityNodeInfo.FOCUS_INPUT -> focusedVirtualId
+            else -> return null
+        }
+        if (target == NO_FOCUS) return null
+        val entries = entries(currentScreen)
+        val entry = entries.firstOrNull { it.virtualId == target } ?: return null
         return buildInfo(entry, entries.size)
     }
 
     override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-        runOnMain {
-            val screenId = resolveScreen()
-            val entries = entries(screenId)
-            val entry = entries.firstOrNull { it.virtualId == virtualViewId } ?: return@runOnMain
-            when (action) {
-                AccessibilityNodeInfo.ACTION_FOCUS -> {
-                    focusedVirtualId = virtualViewId
-                    sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                }
-                AccessibilityNodeInfo.ACTION_CLEAR_FOCUS -> {
-                    if (focusedVirtualId == virtualViewId) focusedVirtualId = NO_FOCUS
-                    sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
-                }
-                AccessibilityNodeInfo.ACTION_CLICK -> if (isInteractive(entry.node)) {
-                    click(entry, screenId)
-                }
-                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> {
-                    val node = entry.node as? LvglNode.Slider ?: return@runOnMain
-                    val current = valueOf(node)
-                    val requested = arguments?.getInt(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, current,
-                    ) ?: current
-                    val next = requested.coerceIn(node.min, node.max)
-                    values[node.id] = next
-                    LvglUi.updateNode(screenId, node.id, value = next)
-                    dispatch(screenId, node.id, "value", next)
-                    sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_SELECTED)
-                }
-                else -> Unit
-            }
+        /* TalkBack calls this on the main thread; there the result is exact. */
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return handleAction(virtualViewId, action, arguments)
         }
-        return true
+        mainHandler.post { handleAction(virtualViewId, action, arguments) }
+        return isHandledAction(action)
+    }
+
+    private fun isHandledAction(action: Int): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_FOCUS,
+        AccessibilityNodeInfo.ACTION_CLEAR_FOCUS,
+        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+        AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS,
+        AccessibilityNodeInfo.ACTION_CLICK,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> true
+        else -> false
+    }
+
+    private fun handleAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+        val entries = entries(currentScreen)
+        val entry = entries.firstOrNull { it.virtualId == virtualViewId } ?: return false
+        val screenId = currentScreen
+        return when (action) {
+            AccessibilityNodeInfo.ACTION_FOCUS -> {
+                focusedVirtualId = virtualViewId
+                sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_FOCUSED)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_CLEAR_FOCUS -> {
+                if (focusedVirtualId == virtualViewId) focusedVirtualId = NO_FOCUS
+                sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                accessibilityFocusedVirtualId = virtualViewId
+                sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                if (accessibilityFocusedVirtualId == virtualViewId) {
+                    accessibilityFocusedVirtualId = NO_FOCUS
+                }
+                sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_CLICK -> {
+                if (!isInteractive(entry.node)) {
+                    false
+                } else {
+                    click(entry, screenId)
+                    true
+                }
+            }
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> {
+                val node = entry.node as? LvglNode.Slider ?: return false
+                val current = valueOf(node)
+                val requested = arguments?.getInt(
+                    AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, current,
+                ) ?: current
+                val next = requested.coerceIn(node.min, node.max)
+                values[node.id] = next
+                LvglUi.updateNode(screenId, node.id, value = next)
+                dispatch(screenId, node.id, "value", next)
+                sendNodeEvent(entry, AccessibilityEvent.TYPE_VIEW_SELECTED)
+                true
+            }
+            else -> false
+        }
     }
 
     override fun onEvent(screenId: Int, nodeId: String, type: String, value: Int) {
@@ -245,6 +277,7 @@ internal class LvglNodeAccessibilityProvider(
         info.isVisibleToUser = visibility[node.id] != false
         info.isFocusable = true
         info.isFocused = focusedVirtualId == entry.virtualId
+        info.isAccessibilityFocused = accessibilityFocusedVirtualId == entry.virtualId
         info.isClickable = isInteractive(node)
         if (node is LvglNode.Switch || node is LvglNode.Checkbox) {
             info.isCheckable = true
@@ -266,6 +299,10 @@ internal class LvglNodeAccessibilityProvider(
         }
         info.addAction(AccessibilityNodeInfo.ACTION_FOCUS)
         if (info.isFocused) info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
+        info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        if (info.isAccessibilityFocused) {
+            info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+        }
         if (info.isClickable) info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
         if (node is LvglNode.Slider) {
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
@@ -311,7 +348,7 @@ internal class LvglNodeAccessibilityProvider(
      * throw into it. Tree mirroring still happens when no service is listening.
      */
     private fun sendHostEvent(event: AccessibilityEvent) {
-        if (!initialized || !attached || !host.isAttachedToWindow ||
+        if (!attached || !host.isAttachedToWindow ||
             accessibilityManager?.isEnabled != true
         ) {
             return
@@ -326,8 +363,12 @@ internal class LvglNodeAccessibilityProvider(
         }
     }
 
-    /** Returns the engine's current screen and resets state when it changes. */
-    private fun resolveScreen(): Int {
+    /**
+     * Mirrors the engine's current screen id. Called only from [refresh] and
+     * [detach], never from a query: answering an accessibility request must not
+     * cross JNI.
+     */
+    private fun syncScreen() {
         val screenId = try {
             LvglEngine.instance.currentScreen()
         } catch (t: Throwable) {
@@ -336,9 +377,9 @@ internal class LvglNodeAccessibilityProvider(
         if (screenId != currentScreen) {
             currentScreen = screenId
             focusedVirtualId = NO_FOCUS
+            accessibilityFocusedVirtualId = NO_FOCUS
             clearState()
         }
-        return screenId
     }
 
     private fun clearState() {

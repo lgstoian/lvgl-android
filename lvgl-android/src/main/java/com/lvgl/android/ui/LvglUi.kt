@@ -45,14 +45,14 @@ object LvglUi {
      * registered, because the callbacks live in Kotlin while the native side
      * only sees the serialised tree.
      */
-    private val callbacks = mutableMapOf<Int, Map<String, (LvglUiEvent) -> Unit>>()
+    private val callbacks = java.util.concurrent.ConcurrentHashMap<Int, Map<String, (LvglUiEvent) -> Unit>>()
 
     /**
      * Id-assigned trees of registered screens. The native kit renders these, and
      * the accessibility bridge mirrors them as virtual Android views; see
      * [snapshot].
      */
-    private val trees = mutableMapOf<Int, List<LvglNode>>()
+    private val trees = java.util.concurrent.ConcurrentHashMap<Int, List<LvglNode>>()
 
     /** Internal observers (currently the accessibility bridge); LVGL thread safe. */
     private val observers = CopyOnWriteArrayList<LvglUiObserver>()
@@ -72,6 +72,9 @@ object LvglUi {
         observers.forEach { it.onEvent(screenId, nodeId, type, value) }
     }
 
+    /* Written by apps on the UI thread, read by the native event receiver on
+     * the LVGL thread. */
+    @Volatile
     private var currentListener: LvglUiListener? = null
 
     /**

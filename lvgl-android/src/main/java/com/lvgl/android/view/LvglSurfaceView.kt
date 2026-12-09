@@ -142,25 +142,45 @@ open class LvglSurfaceView @JvmOverloads constructor(
     /**
      * Forwards touch events to LVGL as actions 0 (down), 2 (move) and 1 (up).
      *
+     * Only the primary pointer drives LVGL's single touch point: a secondary
+     * finger's down/up is ignored, because forwarding `ACTION_POINTER_UP` as a
+     * release would lift the primary finger while it is still down.
+     *
      * Called on the UI thread by the framework; always returns `true` so the
      * view keeps receiving the rest of the gesture. Touch forwarding is not
      * owner-scoped: the view receiving the gesture is the one displaying it.
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
-        val pointerIndex = event.actionIndex
-        val x = event.getX(pointerIndex)
-        val y = event.getY(pointerIndex)
         when (action) {
-            MotionEvent.ACTION_DOWN,
-            MotionEvent.ACTION_POINTER_DOWN -> engine.onTouchEvent(0, x, y)
+            MotionEvent.ACTION_DOWN -> {
+                activePointerId = event.getPointerId(0)
+                engine.onTouchEvent(0, event.x, event.y)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(activePointerId)
+                if (index >= 0) engine.onTouchEvent(2, event.getX(index), event.getY(index))
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val index = event.actionIndex
+                if (event.getPointerId(index) == activePointerId) {
+                    engine.onTouchEvent(1, event.getX(index), event.getY(index))
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+            }
             MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_POINTER_UP,
-            MotionEvent.ACTION_CANCEL -> engine.onTouchEvent(1, x, y)
-            MotionEvent.ACTION_MOVE -> engine.onTouchEvent(2, x, y)
+            MotionEvent.ACTION_CANCEL -> {
+                val index = event.findPointerIndex(activePointerId)
+                if (index >= 0) engine.onTouchEvent(1, event.getX(index), event.getY(index))
+                else engine.onTouchEvent(1, event.x, event.y)
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+            }
         }
         return true
     }
+
+    /** Pointer id that owns LVGL's single touch point; see [onTouchEvent]. */
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
     /**
      * Resumes the LVGL engine when the owning activity resumes.

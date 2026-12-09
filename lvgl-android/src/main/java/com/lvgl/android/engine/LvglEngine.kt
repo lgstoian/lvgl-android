@@ -8,6 +8,7 @@ package com.lvgl.android.engine
 import android.util.Log
 import android.view.Surface
 import com.lvgl.android.launcher.LauncherAppListener
+import com.lvgl.android.motion.LvglMotionConfig
 import com.lvgl.android.ui.LvglUiEventReceiver
 
 /**
@@ -33,14 +34,30 @@ import com.lvgl.android.ui.LvglUiEventReceiver
  */
 class LvglEngine private constructor() {
 
+    @Volatile
     private var nativeHandle: Long = 0
     private var activeOwner: Any? = null
 
     /** Last pushed device-info payload, kept so a screen can be refreshed. */
+    @Volatile
     private var cachedDeviceInfo: Array<String>? = null
 
     /** Last pushed motion payload; replayed when the native engine is created. */
     private var cachedMotionConfig: FloatArray? = null
+
+    /**
+     * App-defined screens registered so far. Kept even after they are sent to
+     * native code, so they can be replayed if the engine is initialized again
+     * after [shutdown].
+     */
+    private data class RegisteredScreen(
+        val id: Int,
+        val title: String,
+        val showBack: Boolean,
+        val json: String,
+    )
+
+    private val registeredScreens = mutableMapOf<Int, RegisteredScreen>()
 
     /** True once the native engine object has been allocated. */
     val initialized: Boolean get() = nativeHandle != 0L
@@ -56,6 +73,7 @@ class LvglEngine private constructor() {
      * [nativeLoadError] instead of crashing: an app can show a friendly message
      * (and the UI kit still works for apps that never call this).
      */
+    @Synchronized
     fun initialize() {
         if (nativeHandle != 0L) return
         try {
@@ -68,7 +86,12 @@ class LvglEngine private constructor() {
         nativeHandle = nativeCreate()
         screenNavigator?.let { nativeSetNavCallback(nativeHandle, it) }
         uiEventListener?.let { nativeSetUiListener(nativeHandle, it) }
+        launcherAppListener?.let { nativeSetLauncherListener(nativeHandle, it) }
         cachedMotionConfig?.let { nativeSetMotionConfig(nativeHandle, it) }
+        cachedDeviceInfo?.let { nativePushDeviceInfo(it) }
+        registeredScreens.values.forEach {
+            nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.json)
+        }
     }
 
     /**
@@ -107,6 +130,7 @@ class LvglEngine private constructor() {
      * service, which runs in its own process). Normal activities must use
      * [deinitDisplay] instead so the engine survives activity switches.
      */
+    @Synchronized
     fun shutdown() {
         if (nativeHandle == 0L) return
         activeOwner = null
@@ -266,12 +290,16 @@ class LvglEngine private constructor() {
      * Registers an app-defined screen (Kotlin UI builder). The JSON tree is
      * rendered by the native UI kit; see `com.lvgl.android.ui.LvglUi`.
      */
+    @Synchronized
     fun registerScreen(id: Int, title: String, showBack: Boolean, json: String) {
+        registeredScreens[id] = RegisteredScreen(id, title, showBack, json)
         if (nativeHandle != 0L) nativeRegisterScreen(nativeHandle, id, title, showBack, json)
     }
 
     /** Removes a previously registered app-defined screen. */
+    @Synchronized
     fun unregisterScreen(id: Int) {
+        registeredScreens.remove(id)
         if (nativeHandle != 0L) nativeUnregisterScreen(nativeHandle, id)
     }
 
@@ -401,7 +429,7 @@ class LvglEngine private constructor() {
      */
     companion object {
         private const val TAG = "LvglEngine"
-        private const val MOTION_WIRE_SIZE = 25
+        private const val MOTION_WIRE_SIZE = LvglMotionConfig.WIRE_SIZE
 
         val instance: LvglEngine by lazy { LvglEngine() }
     }

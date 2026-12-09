@@ -7,12 +7,14 @@ package com.lvgl.android.motion
 
 import android.content.Context
 import android.database.ContentObserver
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.view.WindowManager
 import android.view.ViewConfiguration
 import android.view.animation.AnimationUtils
@@ -377,8 +379,10 @@ data class LvglMotionConfig(
 
         /**
          * One-shot, bounded refresh-rate read. API 29 and below use the
-         * deprecated default Display; API 30+ use WindowMetrics plus
-         * Context.display. No retry loop: an unavailable value falls back.
+         * deprecated default Display; API 30+ resolve the default display
+         * through DisplayManager, which also works from an application context
+         * (Context.display throws there). No retry loop: an unavailable value
+         * falls back.
          */
         fun refreshHzFromContext(context: Context): Float {
             fun read(block: () -> Float?): Float? = try {
@@ -388,9 +392,8 @@ data class LvglMotionConfig(
             }
             val rate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 read {
-                    val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                    wm?.currentWindowMetrics ?: return@read null
-                    context.display.refreshRate
+                    val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                    dm?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate
                 }
             } else {
                 @Suppress("DEPRECATION")
@@ -535,8 +538,20 @@ data class LvglMotionConfig(
         fun install(context: Context): LvglMotionConfig {
             val config = overrideConfig ?: if (enabled) poll(context) else defaults()
             config.logPolled()
-            config.apply()
-            config.logApplied()
+            if (enabled || overrideConfig != null) {
+                config.apply()
+                config.logApplied()
+            } else if (observerRegistered) {
+                /* Opt-out must really stop observation, not leave a no-op
+                 * observer registered forever. */
+                try {
+                    context.contentResolver.unregisterContentObserver(animationScaleObserver)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Cannot unregister motion observer: $t")
+                }
+                observerRegistered = false
+                observedContext = null
+            }
             if (enabled && overrideConfig == null) {
                 observedContext = context.applicationContext
                 if (!observerRegistered) {

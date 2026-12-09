@@ -25,14 +25,17 @@ class LvglInputProcessor(private val context: Context?) {
     private val recognizer = GestureRecognizer()
     private var latestX = 0f
     private var latestY = 0f
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
 
     /**
      * Forwards [event] to LVGL and returns any gesture it produced.
      *
      * Down/move/up are translated to LVGL input actions `0`, `2` and `1`
-     * respectively; the raw coordinates are preserved for every pointer. The
-     * gesture result is side-channel information for the caller and never
-     * suppresses the touch itself.
+     * respectively. Only the primary pointer drives LVGL's single touch point:
+     * a secondary finger's down/up is reported as a move at the primary
+     * pointer's coordinates, so it cannot release the touch while the primary
+     * finger is still down. The gesture result is side-channel information for
+     * the caller and never suppresses the touch itself.
      *
      * @param event the Android touch event to process.
      * @return the detected [Gestures], or `null` when no gesture was recognised.
@@ -40,12 +43,34 @@ class LvglInputProcessor(private val context: Context?) {
     fun processMotionEvent(event: MotionEvent): Gestures? {
         val count = event.pointerCount
         val index = event.actionIndex
-        val useIndex = event.actionMasked != MotionEvent.ACTION_MOVE && count > 0
-        val x = if (useIndex) event.getX(index) else event.x
-        val y = if (useIndex) event.getY(index) else event.y
+        val action = event.actionMasked
+        var forwardedAction = action
+        when (action) {
+            MotionEvent.ACTION_DOWN -> activePointerId = event.getPointerId(0)
+            MotionEvent.ACTION_POINTER_UP ->
+                if (event.getPointerId(index) != activePointerId) {
+                    forwardedAction = MotionEvent.ACTION_MOVE
+                } else {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> activePointerId = MotionEvent.INVALID_POINTER_ID
+        }
+        val activeIndex = event.findPointerIndex(activePointerId)
+        val useIndex = forwardedAction != MotionEvent.ACTION_MOVE && count > 0
+        val x = when {
+            forwardedAction == MotionEvent.ACTION_MOVE && activeIndex >= 0 -> event.getX(activeIndex)
+            useIndex -> event.getX(index)
+            else -> event.x
+        }
+        val y = when {
+            forwardedAction == MotionEvent.ACTION_MOVE && activeIndex >= 0 -> event.getY(activeIndex)
+            useIndex -> event.getY(index)
+            else -> event.y
+        }
         return process(
             GestureFrame(
-                action = event.actionMasked,
+                action = forwardedAction,
                 x = x,
                 y = y,
                 pointerCount = count,

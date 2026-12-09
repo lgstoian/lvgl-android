@@ -302,6 +302,9 @@ class LvglCameraPreview(private val context: Context) {
             releaseSessionLocked()
             createSessionLocked(cameraId, device, surface)
         }
+        /* Reached only when the old session was released: its JPEG reader is
+         * gone, so a capture waiting on it can never complete. */
+        deliverStill(null)
     }
 
     /** Starts the repeating preview into an internal ImageReader. */
@@ -408,7 +411,14 @@ class LvglCameraPreview(private val context: Context) {
 
     /** Copies one JPEG buffer and hands it to the waiting caller. */
     private fun onStillImageAvailable(reader: ImageReader, cameraId: String) {
-        val image = reader.acquireLatestImage() ?: return
+        /* The reader is closed by the UI thread when the session changes; a
+         * late callback must not crash the capture thread. */
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Still reader already closed", t)
+            null
+        } ?: return
         val width = image.width
         val height = image.height
         val bytes = try {
@@ -656,13 +666,23 @@ class LvglCameraPreview(private val context: Context) {
                                 session.close()
                                 return@synchronized
                             }
-                            captureSession = session
-                            val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
-                            request.addTarget(surface)
-                            session.setRepeatingRequest(
-                                request.build(), createCaptureCallback(cameraId, facts), null
-                            )
-                            started = true
+                            try {
+                                captureSession = session
+                                val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                                request.addTarget(surface)
+                                session.setRepeatingRequest(
+                                    request.build(), createCaptureCallback(cameraId, facts), null
+                                )
+                                started = true
+                            } catch (t: Throwable) {
+                                Log.e(TAG, "Failed to start preview on $cameraId", t)
+                                captureSession = null
+                                try {
+                                    session.close()
+                                } catch (ignored: Throwable) {
+                                    Log.w(TAG, "session.close failed", ignored)
+                                }
+                            }
                         }
                         if (started) {
                             Log.i(TAG, "Preview started on $cameraId")

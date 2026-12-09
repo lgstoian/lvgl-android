@@ -21,7 +21,10 @@ import android.util.Log
  */
 class ConfigurationManager(private val context: android.content.Context) {
 
-    private var currentConfig: Configuration = context.resources.configuration
+    /* Copy immediately: Resources.getConfiguration() returns a live object the
+     * framework mutates in place, so keeping the reference would make every
+     * "changed" flag compare the new values against themselves. */
+    private var currentConfig: Configuration = Configuration(context.resources.configuration)
     private val listeners = mutableListOf<OnConfigurationChangedListener>()
 
     /**
