@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-11-24
+Last updated: 2026-12-09
 
 ## Summary
 
@@ -27,9 +27,10 @@ The **launcher** sample lists the applications installed on the device. The list
 is read locally from the system package manager and is never transmitted.
 
 The **camera** sample uses the camera only while the sample is open, and only
-after you grant the `CAMERA` permission. Frames are processed locally and are
-never stored or transmitted; the sample does not show an on-screen camera
-preview.
+after you grant the `CAMERA` permission. It shows a live preview composited over
+the LVGL screen, and a still you capture is saved as a JPEG in the app's own
+external Pictures directory (`Android/data/<package>/files/Pictures`). Frames
+and captures are processed locally and are never transmitted.
 
 ## Permissions
 
@@ -39,8 +40,10 @@ preview.
 
 ## Data storage and backup
 
-The app stores no user data. It opts out of cloud backup and device-to-device
-transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
+The app stores no user data beyond the JPEG stills you choose to capture in the
+camera sample, which stay in the app's external Pictures directory (and are
+removed with the app). It opts out of cloud backup and device-to-device transfer
+(`backup_rules.xml` and `data_extraction_rules.xml`).
 
 ## Children
 

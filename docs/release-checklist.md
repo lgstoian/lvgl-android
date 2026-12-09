@@ -60,9 +60,10 @@ verifiable with a command; Play Console work is a manual user step (see below).
 ## Release artefacts
 
 - [ ] The merged manifest inside the shipped release APK is inspected: only
-      `MainActivity` is exported; the eight sample activities are
+      `MainActivity` is exported as an activity; the ten sample activities are
       `exported="false"` and are reached through `MainActivity`'s `SMOKE_SCREEN`
-      extra.
+      extra. The IME service is exported for the platform and protected by
+      `BIND_INPUT_METHOD`.
       ```powershell
       # Replace <build-tools-version> with an installed build-tools version.
       & "$env:ANDROID_HOME\build-tools\<build-tools-version>\aapt2.exe" dump xmltree --file AndroidManifest.xml app\build\outputs\apk\release\app-universal-release.apk

@@ -50,11 +50,11 @@ A typical app keeps its normal Android architecture and uses this framework for 
 - Multiwindow and foldable device support
 - Input Method Service (keyboard) support
 - Launcher/home screen support
-- Game-optimized activity with vsync
+- Game-optimized activity that requests the highest display refresh rate
 - Camera2 helper with sensor-accurate aspect (active array + `CaptureResult` crop region), a public `displayAspect` / `setDisplayAspectListener` API, logical/physical camera enumeration and tap-to-cycle; the sample composites a native preview surface above LVGL
 - ROM-derived motion: `LvglMotionConfig` polls platform animation scales, framework durations and `ViewConfiguration` fling/touch values, then drives LVGL scroll throw and spring/window transitions — enabled by default, overridable or disabled per app ([details](docs/motion.md))
 - R/B pixel swap for correct RGBA rendering
-- Dedicated LVGL render thread (vsync-aware, honours LVGL's requested period)
+- Dedicated LVGL render thread paced to the display refresh rate
 - Touch input with pointer gestures
 - Spring-physics animation engine and animated window overlays
 - M5Tab5-style device dashboard home: Android system schematic, floating control
@@ -175,7 +175,7 @@ hybrid interop, camera-preview and ROM-motion demonstrations described in
 | --- | --- |
 | ![Showcase tiles](screenshots/showcase.png) | ![Showcase window](screenshots/showcase_window.png) |
 
-| Launcher (real app grid) | App demo (Kotlin `LvglUi` screen) |
+| Launcher (installed-app rows) | App demo (Kotlin `LvglUi` screen) |
 | --- | --- |
 | ![Launcher](screenshots/launcher.png) | ![App demo](screenshots/app_demo.png) |
 
@@ -265,8 +265,9 @@ release-APK smoke test and `lintVitalRelease`.
 - LVGL `LvglEngine` is a Kotlin singleton managing display lifecycle
 - Native C++ `Engine` struct holds native state (window, display, framebuffers, threads)
 - `nativeCreate`/`nativeDestroy` manage the native engine lifecycle via JNI
-- Dedicated LVGL thread runs `lv_timer_handler()`, honouring the period LVGL
-  requests (capped at ~16 ms) so animations stay vsync-aware
+- Dedicated LVGL thread runs `lv_timer_handler()` on a deadline derived from
+  the display refresh rate (one interval per frame); it ignores the period LVGL
+  requests and is not phase-locked to the platform compositor
 - Touch events propagate from Kotlin UI thread to native via JNI
 
 ### Material Theme Integration
@@ -276,8 +277,9 @@ release-APK smoke test and `lintVitalRelease`.
 - `MaterialTheme` resolves the palette from the baseline scheme or the Android
   system accents (Material You, API 31+) and follows the system dark/light mode.
   The dashboard theme FAB can pin an app-local dark-mode override.
-- `LvglActivity` registers theme change listeners; `LvglThemeBridge` pushes the
-  palette to native, which rebuilds the current screen.
+- `LvglActivity` registers theme change listeners and pushes the palette to
+  native with `LvglEngine.instance.applyTheme(...)`, which rebuilds the current screen;
+  `LvglThemeBridge` offers the same push for non-activity contexts.
 - Every native component reads `ui_palette()`, so a whole app re-themes by
   construction.
 
@@ -289,11 +291,13 @@ palette, so apps look and behave natively while staying pure LVGL:
 - `ui_make_button` — filled / tonal / outlined / text, plus a danger variant.
 - `ui_make_chip`, `ui_make_fab`, `ui_make_m3_card` (filled/elevated/outlined).
 - `ui_make_text_field`, `ui_make_divider`, `ui_make_bottom_nav`.
-- `ui_make_dialog`, `ui_make_snackbar` — floating overlays with a scrim and
-  auto-dismiss.
+- `ui_make_dialog`, `ui_make_snackbar` — floating overlays: the dialog adds a
+  scrim, the snackbar auto-dismisses.
 - `ui_make_app_bar` — the M3 top app bar used by the screen scaffold.
 
-The widget showcase's `MATERIAL 3` section demonstrates every component.
+The widget showcase's `MATERIAL 3` section demonstrates the controls
+interactively; the card appears inside the dialog and the app bar is the
+scaffold header.
 
 ### Kotlin UI builder
 
@@ -314,7 +318,7 @@ LvglUi.registerScreen(1000, title = "Hello") {
 ```
 
 App screen ids start at `LvglUi.APP_SCREEN_BASE` (1000); `0..7` are built in.
-`LvglEngine.initialize()` reports a missing native library through
+`LvglEngine.instance.initialize()` reports a missing native library through
 `nativeLoadError` instead of crashing.
 
 ### Device Dashboard (home screen)
@@ -339,7 +343,7 @@ New screens are consistent and correctly aligned without hand-tuning:
 - `ui_make_row/column/grid/card/section/list_row` — every container sets a flex
   layout, gap and alignment, so children cannot pile up at (0,0).
 - `ui_fit_label()` — shrinks text to fit its box instead of clipping.
-- `ui_layout_check()` / `LvglEngine.dumpLayoutReport()` — a lint that reports
+- `ui_layout_check()` / `LvglEngine.instance.dumpLayoutReport()` — a lint that reports
   overlapping siblings, out-of-bounds children and clipped text; the dynamic
   harness fails CI when any warning appears.
 

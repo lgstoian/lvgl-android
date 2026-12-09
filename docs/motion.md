@@ -4,7 +4,7 @@
 spring/transition timing follow the **user's device** instead of a fixed set of
 numbers chosen by the framework. It reads the same platform values Android
 apps use, logs what it found, and pushes the result through
-`LvglEngine.applyMotionConfig()` to native code.
+`LvglEngine.instance.applyMotionConfig()` to native code.
 
 This is default SDK behaviour: an app that does nothing still gets motion
 derived from ROM settings. Apps that need a specific feel can override or
@@ -18,9 +18,9 @@ or wait for user input:
 | Source | Values read | Used for |
 | --- | --- | --- |
 | `ViewConfiguration` | scaled minimum/maximum fling velocity, scroll friction, scaled touch slop, tap timeout, long-press timeout | LVGL scroll throw / fling behaviour and the mapping of input velocity to a throw fraction |
-| `Settings.Global` | `ANIMATOR_DURATION_SCALE`, `TRANSITION_ANIMATION_SCALE`, `WINDOW_ANIMATION_SCALE` | scaling spring and window transition durations (including "animations off" for accessibility) |
-| Framework resources | `android.R.integer.config_shortAnimTime`, `config_mediumAnimTime`, `config_longAnimTime` | the Short / Medium / Long spring roles used by the component kit |
-| Framework interpolator | `android.R.interpolator.fast_out_slow_in` sampled at `t = 0.5` | shaping the non-linear spring/transition curve |
+| `Settings.Global` | `ANIMATOR_DURATION_SCALE`, `TRANSITION_ANIMATION_SCALE`, `WINDOW_ANIMATION_SCALE` | scaling spring and window transition durations (an animation scale of 0 is treated as 1.0 for spring timing, not as "animations off") |
+| Framework resources | `android.R.integer.config_shortAnimTime`, `config_mediumAnimTime`, `config_longAnimTime` | the Short / Medium / Long spring roles used by the window and showcase springs |
+| Framework interpolator | `android.R.interpolator.fast_out_slow_in` sampled at 11 uniformly spaced points | shaping the non-linear spring/transition curve |
 
 Every read is a **single-shot, bounded call with a `try/catch` and a documented
 fallback**. A missing setting, a restricted ROM or an unusual resource value
@@ -38,7 +38,7 @@ whole point of v1.3.0 is that the values come from the device.
 - `LvglActivity` calls `LvglMotionConfig.install(context)` on create and again
   on configuration change. It is enabled by default with no override set.
 - `LvglMotionConfig.install()` polls (or uses an override), logs an INFO line
-  with the polled values, and calls `LvglEngine.applyMotionConfig(values)`.
+  with the polled values, and calls `LvglEngine.instance.applyMotionConfig(values)`.
 - `LvglEngine` forwards the values over JNI through
   `nativeSetMotionConfig(handle, values)`; the native side stores them and
   schedules an LVGL-thread task so a runtime scale change applies live.
@@ -47,8 +47,8 @@ whole point of v1.3.0 is that the values come from the device.
   velocity), so flings decelerate like the platform's own scroll views.
 - Spring and window transition durations come from the polled framework roles
   (`Short`, `Medium`, `Long`, `Bouncy`, `Wobbly`) instead of fixed constants.
-  The Material 3 component kit, showcase windows and dashboard animations all
-  read those roles.
+  The showcase windows and their springs read those roles; the Material 3
+  component kit uses the polled animation scale for its timed effects.
 
 Poll results and applied values are logged at INFO. Check them with:
 
@@ -63,11 +63,13 @@ setter, and that native code calls `lv_indev_set_scroll_throw()`. See
 
 ## 3. Overriding or disabling the defaults
 
-`poll(context)` produces an immutable snapshot; `setOverride(config)` makes
+`poll(context)` produces a snapshot (a data class; its `fastOutSlowInSamples` is
+a `FloatArray`, so treat it as read-only); `setOverride(config)` makes
 every later `install()` push that snapshot instead of polling, and
-`setEnabled(false)` stops default polling and the settings observer entirely.
-Both are process-wide and volatile, so set them before the first activity's
-`onCreateLvgl()` if you want them to affect the first screen.
+`setEnabled(false)` stops default polling and unregisters the settings observer
+on the next `install()`. Both are process-wide and volatile, so set them before
+the first activity's `onCreateLvgl()` if you want them to affect the first
+screen.
 
 ```kotlin
 import com.lvgl.android.motion.LvglMotionConfig
@@ -116,6 +118,6 @@ the setting intentionally — the configuration is process-wide, like the engine
 | `config.apply()` / `config.logPolled()` / `config.logApplied()` | Apply an existing snapshot, or log the polled/applied values. |
 | `LvglMotionConfig.setOverride(config?)` | Pin a snapshot for all later installs; `null` resumes polling. |
 | `LvglMotionConfig.setEnabled(enabled)` | Enable/disable default polling and the settings observer. |
-| `LvglEngine.applyMotionConfig(values)` | Push a `FloatArray` of motion values over JNI. |
+| `LvglEngine.instance.applyMotionConfig(values)` | Push a `FloatArray` of motion values over JNI. |
 
 See [public-api.md](public-api.md) for the rest of the API.

@@ -1,6 +1,6 @@
 # Accessibility and TalkBack
 
-> Applies to v1.2.0. This page states exactly what the framework exposes to
+> Applies to v1.3.1. This page states exactly what the framework exposes to
 > Android accessibility services and what it does not. It is deliberately
 > explicit: an LVGL canvas is not automatically a tree of Android views, so a
 > screen that needs full platform semantics should be built as a native view.
@@ -51,7 +51,7 @@ All mirroring and event delivery are marshalled to the main thread with a
 The pre-existing pieces remain and are still the right way to make an
 announcement from code:
 
-- `LvglAccessibilityManager` — wraps `AccessibilityManager`; `isEnabled`,
+- `LvglAccessibilityManager` — wraps `AccessibilityManager`; `isEnabled()`,
   `isTouchExplorationEnabled`, state-change listeners, `announce(text)`,
   `setFocusable(id, …)`, `setContentDescription(id, …)`.
 - `LvglScreenReader` — posts a real
@@ -82,7 +82,7 @@ Be honest with users and reviewers about these limits:
   semantics to expose.
 - **No new permissions** are required, and the virtual tree exists whether or
   not TalkBack is enabled.
-- **JVM unit tests see no nodes**: `LvglEngine.currentScreen()` is `-1` before
+- **JVM unit tests see no nodes**: `LvglEngine.instance.currentScreen()` is `-1` before
   native initialisation. Verification is on a device or emulator, not in a
   unit test.
 

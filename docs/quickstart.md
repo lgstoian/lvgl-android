@@ -72,17 +72,18 @@ class owns the root layout (see `BC-010` in
 
 ## 4. Screens: labels and buttons
 
-The public Kotlin API is **screen-level**, not widget-level. LVGL labels,
-buttons, sliders and switches are built by the native UI kit in
+The **built-in screens** are selected screen-level: LVGL labels, buttons,
+sliders and switches are built by the native UI kit in
 `lvgl-android/src/main/cpp/demo_ui.cpp`; Kotlin selects which screen to show
 with `setLvglScreen(id)`. The ids are a stable Kotlin/native contract declared
-in `lvgl-android/src/main/cpp/demo_ui.h`:
+in `lvgl-android/src/main/cpp/demo_ui.h`. For your own screens, the widget-level
+`LvglUi` DSL in section 5 declares individual nodes from Kotlin.
 
 | id | Screen | What it shows |
 |----|--------|----------------|
 | 0 | Device dashboard | Android system schematic, floating control panels, status bar |
 | 1 | Widget Showcase | LVGL label + "Tap me" button, switch, checkbox, slider, arc, dropdown |
-| 2 | Layout Showcase | Flex rows/columns/grids, cards and sections |
+| 2 | Layout Showcase | One flex row-wrap panel of colour tiles |
 | 3 | Interactive Demo | Full-screen touch surface with a draggable marker |
 | 4 | Camera Sample | LVGL status page plus a native Camera2 preview overlay, aspect-fitted and tap-to-cycle |
 | 5 | Game Sample | Status page driven by `onGameLoop()` |
@@ -97,7 +98,7 @@ override fun onCreateLvgl() {
 }
 ```
 
-If you need to update a label at runtime, use `LvglEngine.setStatusText(...)`;
+If you need to update a label at runtime, use `LvglEngine.instance.setStatusText(...)`;
 the text is cached per screen and restored if the screen is rebuilt
 (`BC-008`).
 
@@ -122,7 +123,8 @@ LvglUi.registerScreen(1000, title = "Hello") {
 
 Supported nodes: `column`, `row`, `label`, `button`, `slider`, `toggle`,
 `checkbox`, `progress`, `arc`, `dropdown`, `divider` and `spacer`. Every builder
-takes an optional `id`; `LvglUi.updateNode(screenId, id, text = ..., value = ...)`
+except `column`/`row` takes an optional `id`;
+`LvglUi.updateNode(screenId, id, text = ..., value = ...)`
 patches a node from any thread. Node callbacks run on the LVGL thread, and
 `LvglUi.listener` receives every event for the screen.
 
@@ -179,7 +181,7 @@ section) or `LvglSurfaceViewWithGestures`.
 ## 7. Input handling
 
 **Touch.** `LvglSurfaceView` (used automatically by `LvglActivity`) forwards
-every `MotionEvent` to `LvglEngine.onTouchEvent(action, x, y)`; actions are
+every `MotionEvent` to `LvglEngine.instance.onTouchEvent(action, x, y)`; actions are
 `0` = down, `1` = up, `2` = move. You do not need to do anything.
 
 **Gestures.** `LvglInputProcessor` forwards raw touch to LVGL *and* detects

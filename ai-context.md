@@ -60,17 +60,11 @@ Copy-Item "D:\ASDK\cmake\3.22.1-2\share" "D:\ASDK\cmake\3.22.1\" -Recurse -Force
 
 ## Rendering / UI Bugs Fixed in This Session
 
-### pendingDemoId Never Consumed
-
-**Problem**: `nativeLoadDemo` stored `engine->pendingDemoId` when the display was not yet created, but nothing ever read it. The default UI always showed regardless of which demo was requested.
-
-**Fix**: `nativeInitDisplay` now consumes `pendingDemoId` right after building the default UI. See `lvgl_port.cpp:nativeInitDisplay`.
-
 ### Demo Activities Called setContentView (ANR)
 
 **Problem**: CameraSample / GameSample / LauncherSample extended `LvglActivity` and called `setContentView()`, replacing the LVGL SurfaceView and producing the greyed-out "System UI isn't responding" screen.
 
-**Fix**: Removed all `setContentView()` calls; status is rendered in LVGL via `LvglEngine.setStatusText()`.
+**Fix**: Removed all `setContentView()` calls; status is rendered in LVGL via `LvglEngine.instance.setStatusText()`.
 
 ### Render Thread Blocked UI Thread
 
@@ -117,7 +111,7 @@ card never fired.
 *clickable* object, so the card's inner column/labels (decorative containers)
 captured the press and the click never reached the card.
 
-**Fix**: `demo_ui.cpp` routes every decorative object through `decorative()`,
+**Fix**: `demo_ui.cpp` routes every decorative object through `ui_decorative()`,
 which clears `LV_OBJ_FLAG_CLICKABLE` and `LV_OBJ_FLAG_SCROLLABLE`. Any object
 that should not itself handle input (labels, accent bars, inner columns) must go
 through it, or it will steal taps from a clickable ancestor.
@@ -131,7 +125,7 @@ through it, or it will steal taps from a clickable ancestor.
 `lv_obj_set_layout()`.
 
 **Fix**: Every container that holds more than one child sets an explicit flex
-layout (`make_row`/`make_column`/`make_group`).
+layout (`ui_make_row`/`ui_make_column`).
 
 ### Fonts Are Fixed Pixel Sizes (dp → px → nearest enabled size)
 
@@ -141,7 +135,7 @@ layout (`make_row`/`make_column`/`make_group`).
 `lv_font_montserrat_14` / `_20` directly, which on a 440 dpi screen is ~5–7sp.
 
 **Fix**: `ui_font(dp, dpi)` converts a dp request to pixels and picks the nearest
-enabled Montserrat size; `dpx(dp, dpi)` does the same for spacing. The enabled
+enabled Montserrat size; `ui_dpx(dp, dpi)` does the same for spacing. The enabled
 ladder lives in `lv_conf.h`.
 
 **Limit**: LVGL ships Montserrat **only up to size 48**. Requesting
@@ -184,8 +178,8 @@ so returning to an activity that never called `setScreen` again showed the wrong
 screen.
 
 **Fix**: `LvglActivity.setLvglScreen(id)` records the id, and `onResume` re-asserts
-it when the display is showing a different screen (skipping the first resume,
-which `onCreate` already handled).
+it when the display is showing a different screen (the equality check also
+covers the first resume, since `onCreate` already requested the screen).
 
 ### Live Status Text Was Wiped by the Resume Rebuild
 
@@ -275,7 +269,7 @@ $env:ANDROID_HOME = "D:\ASDK"
 ### Install & Run App
 ```powershell
 $env:ANDROID_HOME = "D:\ASDK"
-& "D:\ASDK\platform-tools\adb.exe" install -r "D:\Code\android lvgl\app\build\outputs\apk\debug\app-debug.apk"
+& "D:\ASDK\platform-tools\adb.exe" install -r "D:\Code\android lvgl\app\build\outputs\apk\debug\app-universal-debug.apk"
 & "D:\ASDK\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity
 ```
 
@@ -352,7 +346,7 @@ starts — so the callback was wiped immediately.
 
 **Fix**: `Engine::reset()` no longer clears `frame_callback_`; the showcase owns
 its callback and clears it via `ui_reset_showcase()` when the screen is left.
-See `BC-017`.
+See `BC-018`.
 
 ### Window Backdrop Participated in the Screen's Flex Layout
 
@@ -372,7 +366,7 @@ honours the animated x/y.
 **Root Cause**: `build_menu_screen` looped `for (int i = 0; i < 6; i++)` while
 `items[]`/`ids[]` had 7 entries.
 
-**Fix**: `i < 7`.
+**Fix**: loop over the whole `kDemos` array (`i < 8`: the seven samples plus App Demo).
 
 ### `lv_indev_t` Leaked on Every Display Rebuild
 
@@ -452,7 +446,8 @@ this activity's. See BC-025.
 `WindowManager.LayoutParams.screenBrightness` triggers `View.requestLayout()`,
 which throws `CalledFromWrongThreadException` (silently cleared by JNI).
 
-**Fix**: `window.decorView.post { ... }` in `LvglActivity.setBrightness`.
+**Fix**: `window.decorView.post { ... }` in the `ScreenNavigator.setBrightness`
+implementation of `LvglActivity` (it calls `LvglSystemControl.applyBrightness`).
 
 **Note**: The emulator ignores brightness, so verify via logcat
 (`LvglSystemControl: applyBrightness=...`), not screenshots.
@@ -509,8 +504,8 @@ are ignored.
 
 ### Layout Lint
 
-- Tag: `LVGLLayout` (WARN) in debug builds.
-- Report: `LvglEngine.dumpLayoutReport()` returns JSON
+- Tag: `LVGLLayout` (WARN) in every build (there is no debug-only guard).
+- Report: `LvglEngine.instance.dumpLayoutReport()` returns JSON
   (`{"issues":[{"type":"overlap|bounds|text",...}]}`).
 - Detection: `ui_layout_check()` walks the tree and reports overlapping
   siblings (only for flex-laid parents), children outside their parent, and
@@ -549,7 +544,7 @@ explicitly and centred as a block (`draw_map_chip()`).
 **Facts**:
 - `LvglDeviceInfo.collect(context)` reads `Build`, `ActivityManager.MemoryInfo`,
   `StatFs`, `DisplayMetrics`, `CameraManager` and `SensorManager`.
-- `LvglActivity.pushDeviceInfo()` runs in `onCreate` before the dashboard is
+- `LvglActivity.refreshDeviceInfo()` runs in `onCreate` before the dashboard is
   requested.
 - `nativeSetDeviceInfo` copies the JNI strings into engine-owned storage (plain
   string copy, no LVGL objects, so it is safe from the UI thread).
@@ -660,9 +655,9 @@ copied template.
 
 **Fix**: `registerScreen` always sets `LvglEngine.instance.uiEventListener = receiver`.
 
-### LVGL Returns the Topmost Object, Clickable or Not
+### LVGL Returns the Deepest Object Whose Hit Test Passes
 
-**Fact**: `lv_indev_search_obj` returns the deepest object under the point whose hit test passes, regardless of `LV_OBJ_FLAG_CLICKABLE`. For a "tap anywhere" surface, attach the handler to an object that actually receives the press (a button, or an explicitly clickable container) and hit-test manually.
+**Fact**: `lv_indev_search_obj` walks children back-to-front and returns the deepest object for which `lv_obj_hit_test()` succeeds. A non-clickable `lv_obj` fails that test, so decorative children do not receive the press (this is why `ui_decorative()` works). For a "tap anywhere" surface, attach the handler to an object that actually receives the press (a button, or an explicitly clickable container).
 
 ### The Game Target Is a Button
 
@@ -843,13 +838,9 @@ fails with "There were failing tests".
 permissions to use KVM (/dev/kvm)`), so x86_64 emulation is software-only and
 the emulator sometimes never reaches the host adb daemon.
 
-**Fix**: the CI `dynamic` script restarts the emulator (`adb emu kill`, then a
-`pkill` fallback, then a fresh boot) and retries the whole sequence up to three
-times. A failure on a *healthy* device is never retried — that is a real test
-failure.
+**Fix**: the CI `dynamic` script does not restart the runner's emulator. On an unhealthy channel it waits up to 3 minutes for recovery, retries the sequence up to three times, and otherwise fails fast with a "re-run the workflow" message. A failure on a *healthy* device is never retried — that is a real test failure.
 
-**Trap**: do not "fix" this by ignoring `connectedDebugAndroidTest` failures; a
-device that is offline is not a test result.
+**Trap**: do not "fix" this by ignoring `connectedDebugAndroidTest` failures; a device that is offline is not a test result.
 
 ### Screenshot Coordinates Must Come From the Device, Not the Preview
 
@@ -1071,7 +1062,7 @@ changed (or disabled) animations, because the UI kit used fixed durations.
 `Settings.Global` animation scales and framework duration resources.
 
 **Fix**: `LvglMotionConfig` polls those platform values once, logs them and
-pushes them through `LvglEngine.applyMotionConfig()` to the native
+pushes them through `LvglEngine.instance.applyMotionConfig()` to the native
 `nativeSetMotionConfig` JNI setter; native code applies the fling scale with
 `lv_indev_set_scroll_throw()` and drives spring/window durations from the
 polled roles. `LvglActivity` installs it by default; apps override with

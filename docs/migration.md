@@ -1,6 +1,6 @@
 # Adopting and exiting the framework
 
-> Applies to v1.2.0. This is a general Android framework: adopt it for the
+> Applies to v1.3.1. This is a general Android framework: adopt it for the
 > screens where a custom, shared, C++-backed UI is worth the cost, and keep
 > Compose/XML for everything else. Exiting is a supported, incremental path,
 > not a rewrite. See [interop.md](interop.md) for the APIs and

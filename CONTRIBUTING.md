@@ -78,6 +78,7 @@ positive) and a wiring canary proving the detector is actually invoked. See
 | `GuardCanaryTest` | Each detector is alive and actually wired into its guard |
 | `PlayComplianceGuardTest` | Play requirements, minimum exported surface, manifest attributes |
 | `IntegrationGuardTest` (v1.2.0) | Features are **wired**, not merely present in source |
+| `V130GuardTest` (v1.3.0) | Camera aspect and ROM motion are **wired**, not merely present in source |
 
 `IntegrationGuardTest` registers seven fail-closed wiring detectors:
 
@@ -88,6 +89,10 @@ positive) and a wiring canary proving the detector is actually invoked. See
 - `wired-accessibility-announcements` — the helper delegates to `LvglScreenReader`, which posts a real accessibility event.
 - `wired-camera-permission` — the camera sample checks the grant before opening the device.
 - `wired-ui-event-bridge` — native code emits events that reach the Kotlin listener through JNI.
+
+`V130GuardTest` registers five more fail-closed wiring detectors:
+`wired-motion-config`, `wired-native-motion-setter`, `wired-scroll-throw`,
+`camera-aspect-active-array` and `wired-camera-aspect-listener`.
 
 If you change a detector, update its canary in `GuardCanaryTest` in the same PR.
 

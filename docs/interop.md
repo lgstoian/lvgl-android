@@ -1,6 +1,6 @@
 # Interoperating with the rest of your Android app
 
-> Applies to v1.2.0. This framework is **an addition to the Android UI toolkit,
+> Applies to v1.3.1. This framework is **an addition to the Android UI toolkit,
 > not a replacement for it**. You can put an LVGL surface inside a normal
 > Activity, Fragment or Compose screen, put native Android views above it, and
 > move any screen back to Views/Compose without rewriting the rest of the app.
@@ -16,7 +16,7 @@ the single display. Multiple activities are fine — as long as only one surface
 is live during a transition, the engine rebinds a same-size surface instead of
 rebuilding it.
 
-The view forwards touch itself (`onTouchEvent` → `LvglEngine.onTouchEvent`,
+The view forwards touch itself (`onTouchEvent` → `LvglEngine.instance.onTouchEvent`,
 actions `0` = down, `2` = move, `1` = up). You do not need to install a touch
 listener. Call `onResume()` / `onPause()` from the host lifecycle and `destroy()`
 when the view is removed for good.
@@ -167,10 +167,13 @@ The interop points:
 - `preview.allCameraIds()` enumerates **all** ids, including physical sensors
   behind logical cameras. The sample cycles through them on tap.
 - v1.2.0 adds `preview.selectPreviewSize(cameraId, target)` and the
-  `chosenPreviewSize` property. The preview size is chosen by closest aspect
-  ratio to `target` (from the available `YUV_420_888` sizes), and the overlay is
-  letterboxed/centred to that aspect instead of being stretched to a fixed box.
-  Recompute it on camera switch and configuration change.
+  `chosenPreviewSize` property. Since v1.3.0 the chosen `YUV_420_888` size
+  follows the **real sensor/crop aspect** of the camera (sensor active array
+  plus the `CaptureResult` crop region), not the caller's target aspect; the
+  target only supplies the fallback view aspect. Use `displayAspect` /
+  `setDisplayAspectListener` to letterbox/centre the overlay instead of
+  stretching it to a fixed box. Recompute on camera switch and configuration
+  change.
 - `CAMERA` is requested at runtime; denial leaves the LVGL screen fully usable.
   `preview.stopPreview()` / `preview.close()` release the session in `onPause`
   / `onDestroy`, and the overlay views are removed with them.

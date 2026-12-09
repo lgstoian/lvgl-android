@@ -1,6 +1,6 @@
 # Support policy
 
-> Applies to v1.3.0. This is a small, community-maintained framework — not a
+> Applies to v1.3.1. This is a small, community-maintained framework — not a
 > commercially supported product. Documentation and the included sample are the
 > first line of support; please read them before opening an issue. Security
 > reports go to [SECURITY.md](SECURITY.md), not here.
@@ -48,7 +48,7 @@ a well-formed report with a reproduction is much more likely to be picked up.
   visual;
 - relevant logcat tags: `LvglEngine`, `LvglActivity`, `LvglSurfaceView`,
   `LVGLPort`, `LVGLLayout`, `LvglPerfMon`, `LvglAccessibilityManager`;
-- the layout-lint dump (`LvglEngine.dumpLayoutReport()`) for UI layout issues;
+- the layout-lint dump (`LvglEngine.instance.dumpLayoutReport()`) for UI layout issues;
 - the commands you ran and whether a guard/CI gate failed.
 
 For Play publishing problems, state clearly whether the issue is in the project

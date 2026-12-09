@@ -119,7 +119,7 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 - **Size budget**: `tools/size-report.ps1` enforces 4 MB per-ABI / 6 MB universal
   in CI and fails when an expected ABI APK is missing. Release uses R8 full mode,
   resource shrinking, per-ABI splits, the static C++ STL, legacy native packaging
-  and `resConfigs("en")`. [BC-031, BC-037]
+  and `resourceConfigurations += "en"`. [BC-031, BC-037]
 - **Release smoke**: CI runs a release APK smoke test and `lintVitalRelease`; the
   release workflow blocks on the smoke, and the harness can run against the
   release APK to verify R8/JNI survival at runtime. [BC-037]
@@ -166,7 +166,7 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 9. **Multi-ABI**: arm64-v8a + x86_64 (x86_64 links `-latomic` explicitly in CMakeLists.txt)
 10. **Surface rebind, not rebuild**: every activity transition delivers a new surface; a same-size surface is rebound to the shared display (fast path) instead of rebuilding it
 11. **Screen ownership**: `LvglActivity.setLvglScreen(id)` records the activity's screen and re-asserts it in `onResume`; live status text is cached per screen and re-applied after a rebuild
-12. **UI kit**: all screens are declared in `demo_ui.h` and implemented in `demo_ui.cpp` (single source of truth)
+12. **UI kit**: built-in screens are declared in `demo_ui.h` and implemented in `demo_ui.cpp` (with the showcase in `demo_showcase.cpp`); app-defined screens are rendered by `lvgl_ui.cpp` (single source of truth per layer)
 13. **Material 3 tonal palette**: `MaterialPalette` (20 roles) is the single contract between Android and LVGL; `MaterialTheme` resolves it (baseline or Material You dynamic color) and `nativeApplyTheme` pushes it; native derives every colour from it. [BC-029]
 14. **Material 3 component kit**: native widgets (buttons, chips, FAB, cards, text field, bottom nav, dialog, snackbar, app bar) render Material from the palette, so apps look native while staying pure LVGL. [BC-030]
 15. **Balanced size optimisation**: R8 full mode + resource shrinking + per-ABI splits + static C++ STL + legacy native packaging + `resourceConfigurations += "en"`; 1.36 MB arm64-v8a, 1.39 MB x86_64, 2.13 MB universal APK, 4.26 MB AAB. [BC-031]
@@ -175,7 +175,7 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 18. **Interop is a first-class surface**: `LvglSurfaceView` works in plain Activity/Fragment/Compose hosts, native views can be composited above it, and `HybridSampleActivity` proves both directions of the bridge with no JNI changes.
 19. **Accessibility node bridge**: `LvglSurfaceView.getAccessibilityNodeProvider()` returns an internal provider that mirrors `LvglUi` app screens (ids ≥ 1000) as virtual Android nodes; built-in screens and exact geometry are not exposed, so a native-view fallback is documented.
 20. **Integration guards**: `IntegrationGuardTest` verifies that features are wired through their call paths (multiwindow, gestures, perf sink, launcher receiver, announcements, camera permission, UI events), with fail-closed canaries. [BC-037]
-21. **Camera interop**: `LvglCameraPreview.selectPreviewSize(cameraId, target)` picks the closest-aspect YUV size and the sample letterboxes its native preview overlay; all camera ids (logical + physical) are enumerated for tap-to-cycle. Since v1.3.0 the effective aspect comes from `SENSOR_INFO_ACTIVE_ARRAY_SIZE` plus a `CaptureResult` callback and is published through `setDisplayAspectListener`.
+21. **Camera interop**: `LvglCameraPreview.selectPreviewSize(cameraId, target)` picks the YUV size that best fits the real sensor/crop aspect and the sample letterboxes its native preview overlay; all camera ids (logical + physical) are enumerated for tap-to-cycle. Since v1.3.0 the effective aspect comes from `SENSOR_INFO_ACTIVE_ARRAY_SIZE` plus a `CaptureResult` callback and is published through `setDisplayAspectListener`.
 22. **ROM-derived motion**: `LvglMotionConfig` (`com.lvgl.android.motion`) polls `ViewConfiguration`, `Settings.Global` animation scales and framework durations with bounded reads, and `LvglActivity` installs it by default; the engine pushes values over JNI to native scroll throw and spring/transition durations. Apps override with `setOverride(config)` or opt out with `setEnabled(false)`. [BC-037]
 
 ## UI Development Rules (LVGL)
@@ -197,7 +197,7 @@ are listed under "Guard Test Protection" below. Each rule is backed by a
 - Never call `scheduleTask()` while holding `engine->mutex` — it is non-recursive and
   will deadlock the UI thread (ANR). [BC-003]
 - The dashboard schematic must depict **Android device** internals (SoC, modem,
-  PMIC, LPDDR, UFS, ...), not an embedded MCU board. [BC-021]
+  PMIC, LPDDR, UFS, ...), not an embedded MCU board. [BC-028]
 - The status-bar clock/labels are global state shared across screens: tear them
   down in `launch_screen()` before every build, including screens that bypass
   `make_screen()`. [BC-022]

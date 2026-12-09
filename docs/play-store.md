@@ -1,6 +1,6 @@
 # Google Play readiness checklist
 
-Maps the project to Google Play's published requirements for v1.2.0. The
+Maps the project to Google Play's published requirements for v1.3.1. The
 machine-checkable items are enforced by `PlayComplianceGuardTest`. **The gates
 check project-side artifacts only: Play Console forms, the store listing and
 the privacy-policy URL remain a manual user step.**
@@ -86,9 +86,10 @@ the privacy-policy URL remain a manual user step.**
   used. `DynamicHarnessGuardTest` and `GuardRules.detectUnscopedCrashPattern`
   keep the pattern honest. [BC-036]
 - No excessive permissions: only the optional `CAMERA` permission.
-- Minimum attack surface: only `MainActivity` is exported in the shipped
-  manifest; the eight sample activities are `exported="false"` and have no intent
-  filters. [BC-035]
+- Minimum attack surface: only `MainActivity` is exported as an activity; the
+  ten sample activities are `exported="false"` and have no intent filters. The
+  IME sample service is exported because an input method must be, and is
+  protected by the platform `BIND_INPUT_METHOD` permission. [BC-035]
 - No deceptive behaviour: the app does what the listing describes.
 
 ## Release artifact verification
@@ -145,9 +146,10 @@ the node provider covers `LvglUi` app screens only ([accessibility.md](accessibi
    release smoke; CI and the release workflow block publishing on this step, so
    a green `assembleRelease` alone does not prove the AAB is shippable.
 7. Inspect the merged manifest inside the shipped release APK: only
-   `MainActivity` may be exported; the eight sample activities are
+   `MainActivity` may be exported as an activity; the ten sample activities are
    `exported="false"` and are reached through `MainActivity`'s `SMOKE_SCREEN`
-   extra.
+   extra. The IME service is exported for the platform and protected by
+   `BIND_INPUT_METHOD`.
 8. Upload the AAB to the Play Console.
 9. Complete the data-safety form and link [PRIVACY.md](../PRIVACY.md).
 10. Verify the device catalogue (phones, tablets, foldables).

@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.3.0**. It documents only what exists in
+**v1.3.1**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -112,17 +112,17 @@ class HelloActivity : LvglActivity() {
 }
 ```
 
-Node callbacks (the trailing lambdas of `button`, `slider`, `toggle` and
-`checkbox`) are invoked on the LVGL thread; [LvglUi.listener] is an additional
-screen-level hook. [LvglUi.updateNode] patches text, value, checked state or
-visibility from any thread.
+Node callbacks (the trailing lambdas of `button`, `slider`, `toggle`, `checkbox`
+and `dropdown`) are invoked on the LVGL thread; [LvglUi.listener] is an
+additional screen-level hook. [LvglUi.updateNode] patches text, value, checked
+state or visibility from any thread.
 
 ### `LvglUiScope`
 
 The DSL scope. Containers: `column(card, gapDp, padDp) { ... }` and
 `row(...)`. Leaves: `label`, `button`, `slider`, `toggle`, `checkbox`,
-`progress`, `arc`, `dropdown`, `divider`, `spacer`. Every builder accepts an
-optional `id` used by [LvglUi.updateNode].
+`progress`, `arc`, `dropdown`, `divider`, `spacer`. Leaf builders take an
+optional `id` used by [LvglUi.updateNode]; `column` and `row` do not.
 
 ```kotlin
 dropdown(listOf("A", "B", "C"), selectedIndex = 0, id = "pick") { index ->
@@ -140,7 +140,14 @@ Sealed hierarchy of the supported node types: `Column`, `Row`, `Label`,
 
 Events emitted by app-defined nodes: `Click(nodeId)`, `ValueChanged(nodeId,
 value)`, `Toggled(nodeId, checked)` and `Selected(nodeId, index)`.
-`LvglUi.listener` receives them with the screen id.
+`LvglUi.listener` receives them with the screen id. `LvglUiEventReceiver` is the
+lower-level interface (`onUiEvent(screenId, nodeId, type, value)`) that the
+engine installs for node dispatch.
+
+### `LvglButtonStyle`
+
+Button variants used by the DSL and the native kit: `FILLED`, `TONAL`,
+`OUTLINED` and `TEXT`.
 
 ## view
 
@@ -148,7 +155,7 @@ value)`, `Toggled(nodeId, checked)` and `Selected(nodeId, index)`.
 
 `SurfaceView` that hosts the LVGL render surface. It binds its surface to the
 shared engine on `surfaceChanged`, rebinds on recreation, and forwards
-`MotionEvent`s to `LvglEngine.onTouchEvent()` (actions: 0 = down, 1 = up,
+`MotionEvent`s to `LvglEngine.instance.onTouchEvent()` (actions: 0 = down, 1 = up,
 2 = move). Public lifecycle methods: `onResume()`, `onPause()`, `destroy()`.
 Since v1.2.0 it also overrides `getAccessibilityNodeProvider()` to expose
 virtual TalkBack nodes for `LvglUi` app screens (ids ≥ 1000); see
@@ -203,7 +210,8 @@ val primary = MaterialTheme.instance.materialPalette()[MaterialPalette.PRIMARY]
 ### `LvglThemeBridge`
 
 `MaterialTheme.OnThemeChangedListener` that pushes the resolved palette into
-LVGL. Use `applyCurrentTheme()` once, or let `LvglActivity` do it.
+LVGL. Use `applyCurrentTheme()` once in non-activity contexts; `LvglActivity`
+applies the palette itself.
 
 ```kotlin
 LvglThemeBridge().applyCurrentTheme()
@@ -286,6 +294,12 @@ the detected `Gestures?` for each event; raw touch is never dropped.
 val gesture = LvglInputProcessor(context).processMotionEvent(event)
 ```
 
+### `GestureFrame`
+
+Framework-free snapshot of one touch event (action, x/y, pointer count,
+down/event timestamps and pointer-0/1 coordinates) so gesture logic can be
+unit-tested without `MotionEvent`. `GestureRecognizer.handle(frame)` accepts it.
+
 ### `GestureRecognizer`
 
 Standalone gesture detector (tap, long press, swipe, pinch, rotate) with a
@@ -323,7 +337,7 @@ when (gesture) {
 
 Translates hardware/D-pad key events into `KeyCode` callbacks. `processKeyEvent(event)`
 returns `true` when it handled the key; the nested `KeyCode` enum covers arrows,
-Enter, Backspace, Tab, Escape, Home, End, Page Up/Down, Space and Unknown.
+Center, Enter, Backspace, Tab, Escape, Home, End, Page Up/Down, Space and Unknown.
 
 ```kotlin
 val handler = HardwareKeyboardHandler(this) { code, pressed -> }
@@ -348,7 +362,7 @@ class MyLauncher : LvglLauncherActivity() {
 }
 ```
 
-### `LvglEngine.setLauncherApps` / `launcherAppListener`
+### `LvglEngine.instance.setLauncherApps` / `launcherAppListener`
 
 Push the installed-app list to the native launcher grid and receive taps:
 
@@ -367,10 +381,11 @@ activity.
 
 ### `LvglGameActivity` (abstract)
 
-`LvglActivity` subclass for games. Picks the highest refresh rate on Android 11+
-(`targetFps`, clamped 30–144), keeps immersive mode, and declares the
-`onGameLoop(deltaMs: Long)` callback. Also provides `lockOrientation()` /
-`unlockOrientation()`.
+`LvglActivity` subclass for games. Requests the highest refresh rate mode at
+the current resolution on Android 11+, keeps immersive mode, and declares the
+`onGameLoop(deltaMs: Long)` callback. `targetFps` is advisory and clamped to
+30-144; it does not change the display mode by itself. Also provides
+`lockOrientation()` / `unlockOrientation()`.
 
 ```kotlin
 class MyGame : LvglGameActivity() {
@@ -393,9 +408,12 @@ Camera2 thread), `allCameraIds()` enumerates logical and physical sensors, and
 `stopPreview()` / `close()` release the session and device.
 
 Since v1.2.0: `selectPreviewSize(cameraId, target)` picks the available
-`YUV_420_888` size whose aspect ratio is closest to `target` and stores it;
-`chosenPreviewSize` exposes the selected size. Apps rendering into their own
-surface should size/letterbox it to that aspect instead of stretching it.
+`YUV_420_888` size whose display aspect best fits the **real sensor/crop**
+aspect of `cameraId` (from the active array or last `CaptureResult` crop), not
+merely the view aspect; `target` supplies the fallback view aspect when the
+sensor aspect is unknown. It stores the selection in `chosenPreviewSize` and
+refreshes `displayAspect`. Size/letterbox your surface from `displayAspect`
+(section below) instead of stretching it.
 
 Since v1.3.0: the effective display aspect is derived from the sensor active
 array (`CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE`) and from the crop
@@ -418,6 +436,11 @@ preview.setDisplayAspectListener { aspect, _, _ ->
 preview.startPreview(surface)
 preview.open("0")
 ```
+
+`captureStillJpeg(onResult)` requests a JPEG still; the callback (off the UI
+thread) receives a `StillCaptureResult(jpegBytes, orientationDegrees, cameraId,
+imageWidth, imageHeight)` or null. `CaptureNaming.timestampedJpegName(...)`
+builds a timestamped file name for saving it.
 
 See [interop.md](interop.md) for the native-overlay pattern.
 
@@ -445,7 +468,7 @@ LvglMotionConfig.setEnabled(false)       // opt out of default polling/observer
 | Member | Meaning |
 | --- | --- |
 | `LvglMotionConfig.poll(context)` | Bounded, single-shot snapshot of `ViewConfiguration`, `Settings.Global` and framework duration values, with fallbacks. |
-| `LvglMotionConfig.install(context)` | Poll (or use the override), log the values and push them through `LvglEngine.applyMotionConfig()`. |
+| `LvglMotionConfig.install(context)` | Poll (or use the override), log the values and push them through `LvglEngine.instance.applyMotionConfig()`. |
 | `config.apply()` | Apply an existing snapshot to the native engine. |
 | `config.logPolled()` / `config.logApplied()` | Log the polled / applied values at INFO. |
 | `LvglMotionConfig.setOverride(config?)` | Pin a snapshot for later installs; `null` resumes device polling. |
@@ -471,8 +494,9 @@ LvglSystemControl.applyBrightness(window, 80)
 
 Collects the real device facts shown on the dashboard map. `collect(context)`
 returns a `Facts` data class (manufacturer, model, soc, memory, storage,
-display, androidVersion, cameras, sensors); `socMarketingName(hardware)` maps
-platform ids to marketing names and `formatSize(bytes)` formats sizes.
+display, androidVersion, cameras, sensors, modem, audio, usb, network,
+bluetooth, batteryTech, plus the camera/sensor `ProbeStatus`); `socMarketingName(hardware)`
+maps platform ids to marketing names and `formatSize(bytes)` formats sizes.
 
 ```kotlin
 val facts = LvglDeviceInfo.collect(this)
@@ -511,7 +535,7 @@ Wraps the system `AccessibilityManager`: `isEnabled`, `isTouchExplorationEnabled
 `OnAccessibilityChangedListener`.
 
 ```kotlin
-val enabled = LvglAccessibilityManager(this).isEnabled
+val enabled = LvglAccessibilityManager(this).isEnabled()
 ```
 
 ### `LvglAccessibilityHelper`

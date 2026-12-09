@@ -92,7 +92,7 @@
     {
       "id": "BC-006",
       "title": "LVGL fonts are fixed pixel sizes",
-      "decision": "Pick fonts through ui_font(dp, dpi) and spacing through dpx(dp, dpi); never use lv_font_montserrat_NN directly.",
+      "decision": "Pick fonts through ui_font(dp, dpi) and spacing through ui_dpx(dp, dpi); never use lv_font_montserrat_NN directly.",
       "rationale": "LVGL fonts are fixed pixel sizes, so lv_font_montserrat_14 renders ~5sp text on a 440dpi display.",
       "consequences": [
         "Montserrat ships only up to size 48; that is the ladder cap.",
@@ -179,16 +179,16 @@
     {
       "id": "BC-011",
       "title": "Re-assert screen id on resume",
-      "decision": "LvglActivity records its screen id and re-asserts it in onResume when the display shows a different screen, skipping the first resume.",
+      "decision": "LvglActivity records its screen id and re-asserts it in onResume when the display shows a different screen. There is no first-resume flag: comparing the ids makes the first resume a no-op by itself.",
       "rationale": "The display is process-wide, so returning to an activity that never re-requested its screen showed the wrong screen.",
       "consequences": [
-        "firstResume skips the redundant initial request.",
-        "Only a differing screen id triggers a rebuild, avoiding flicker."
+        "Only a differing screen id triggers a rebuild, avoiding flicker.",
+        "A stale surface callback cannot change which screen the activity re-asserts."
       ],
       "files": [
         "lvgl-android/src/main/java/com/lvgl/android/activity/LvglActivity.kt"
       ],
-      "symbols": ["setLvglScreen", "onResume", "firstResume", "lvglScreenId"],
+      "symbols": ["setLvglScreen", "onResume", "currentScreen", "lvglScreenId"],
       "see_also": ["BC-001", "BC-008"],
       "do_not": ["Do not rebuild the screen on every resume unconditionally."],
       "ai_hint": "Wrong screen after back navigation means onResume is not re-asserting the id."

@@ -41,13 +41,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 ### LVGL Third-Party Components
 
-LVGL itself bundles additional third-party libraries. See `lvgl/COPYRIGHTS.md` for the complete list. The following are included in this project's compiled output:
+LVGL itself bundles additional third-party libraries. See `lvgl/COPYRIGHTS.md` for the complete list. None of them are compiled into this project: the CMake configuration includes only core LVGL modules, so LVGL's test-only dependencies (such as Unity under `lvgl/tests/unity/`) and the optional libraries (FreeType, FFmpeg, GStreamer, QR Code, LodePNG, LZ4, ThorVG, TinyTTF, TJpgDe, Barcode, etc.) are not part of the compiled output.
 
-| Library | License | Location |
-|---------|---------|----------|
-| Unity (tests) | MIT | `lvgl/tests/unity/` |
+## AndroidX (AppCompat, Core KTX)
 
-Other LVGL third-party libraries (FreeType, FFmpeg, GStreamer, QR Code, LodePNG, LZ4, ThorVG, TinyTTF, TJpgDe, Barcode, etc.) are **not compiled** by this project's CMake configuration, which includes only core LVGL modules.
+- **Source**: https://developer.android.com/jetpack/androidx
+- **License**: Apache License 2.0
+- **Distributed** as part of the app (AndroidX AppCompat and Core KTX are packaged into the APK/AAB by the build).
 
 ## Android SDK / NDK
 
@@ -65,7 +65,7 @@ Other LVGL third-party libraries (FreeType, FFmpeg, GStreamer, QR Code, LodePNG,
 
 - **Source**: https://github.com/JetBrains/kotlin
 - **License**: Apache License 2.0
-- **Not distributed** — linked at build time.
+- **Distributed** inside the app: the Kotlin runtime is packaged into the APK/AAB by the build.
 
 ---
 

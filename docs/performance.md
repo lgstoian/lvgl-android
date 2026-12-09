@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.3.0. This page explains how to measure LVGL rendering with
+> Applies to v1.3.1. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. **No measured numbers are claimed here.** The table
 > below is a placeholder: measured values will be recorded only after a hardware
@@ -98,10 +98,12 @@ GPU-backed phone.
   full-framebuffer copy and a BGRA→RGBA swap in the flush callback. Simple
   Material 3 screens (labels, buttons, cards) are inexpensive; the cost grows
   with overdraw, large animated windows and continuous animations.
-- The engine caps `lv_timer_handler()`'s requested period at about 16 ms, so a
-  static screen need not redraw every vsync. `LvglGameActivity` can select a
-  refresh rate between 30 and 144 Hz on Android 11+; a higher `targetFps`
-  raises both work and frame pacing pressure.
+- The render thread paces to one deadline derived from the display refresh
+  rate (the ROM-polled `refreshHz`, ~16 ms by default) and ignores
+  `lv_timer_handler()`'s requested period, so a static screen still wakes once
+  per interval. `LvglGameActivity` requests the highest refresh mode at the
+  current resolution on Android 11+; `targetFps` is advisory (clamped 30-144)
+  and does not change the mode by itself.
 - Native views above the surface (camera preview, map, Compose content) are
   composed by Android's window compositor. They do not go through LVGL's frame
   loop and can add latency and GPU work of their own; measure the hybrid/camera
@@ -114,10 +116,10 @@ GPU-backed phone.
 This framework does **not** use the platform `Choreographer` to drive LVGL.
 That is a deliberate trade-off, not an oversight:
 
-- `lv_timer_handler()` runs on a dedicated native thread with its own period.
-  It is **not phase-locked to platform vsync**, so frames can be early or late
-  relative to the display's compositor. A stable 60 FPS in the monitor does not
-  guarantee perfectly even presentation.
+- `lv_timer_handler()` runs on a dedicated native thread paced by the display
+  refresh-rate deadline. It is **not phase-locked to platform vsync**, so frames
+  can be early or late relative to the display's compositor. A stable 60 FPS in
+  the monitor does not guarantee perfectly even presentation.
 - Frame times reported by the monitor measure the interval between
   `onFrameRendered()` calls, not GPU completion or display latency. There is no
   `Choreographer` frame-timeline integration and no GPU profiler hook.
@@ -128,8 +130,9 @@ That is a deliberate trade-off, not an oversight:
   thread. Anything touching Android views must hop back to the UI thread
   (`runOnUiThread`), which adds a scheduling hop.
 - v1.3.0 motion values are polled from ROM settings and framework durations
-  ([motion.md](motion.md)). They affect spring and transition timing, not
-  frame pacing, so record the polled scales next to each measurement row.
+  ([motion.md](motion.md)). The polled refresh rate sets the render thread's
+  frame interval (`frameIntervalUs`), in addition to shaping spring and
+  transition timing, so record the polled scales next to each measurement row.
 - The monitor is a debug aid. Do not gate app behaviour on its values or ship
   per-frame logging.
 

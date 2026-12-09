@@ -1,6 +1,6 @@
 # Security policy
 
-> Applies to v1.3.0. This project is a small, community-maintained Android
+> Applies to v1.3.1. This project is a small, community-maintained Android
 > framework. Security work is best-effort; there is no commercial support
 > contract and no guaranteed response SLA. See [SUPPORT.md](SUPPORT.md) for the
 > general support policy.
@@ -14,7 +14,7 @@
 | < 1.2.0 | Unsupported | No; upgrade to 1.3.x |
 
 Version numbers come from `gradle.properties` (`lvgl.versionName` /
-`lvgl.versionCode`); v1.3.0 is versionCode 4. Only the sample app and the
+`lvgl.versionCode`); v1.3.1 is versionCode 5. Only the sample app and the
 `lvgl-android` library in this repository are covered by this policy.
 
 ## Reporting a vulnerability
@@ -81,9 +81,10 @@ systems you do not own or have permission to test.
 
 - The only dangerous permission requested is the optional `CAMERA`, at runtime;
   denial leaves the app usable.
-- Only `MainActivity` is exported in the shipped sample manifest; the other
-  sample activities are `exported="false"` and reached through an internal
-  extra.
+- Only `MainActivity` is exported as an activity in the shipped sample
+  manifest; the ten sample activities are `exported="false"` and reached
+  through an internal extra. The IME sample service is exported for the
+  platform and protected by `BIND_INPUT_METHOD`.
 - The app collects no personal data; see [PRIVACY.md](PRIVACY.md). Device facts
   are read locally and never leave the device.
 - Play-side requirements are machine-checked by `PlayComplianceGuardTest`, but

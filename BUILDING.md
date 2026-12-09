@@ -148,7 +148,7 @@ for declaring app screens.
 - Screen size category (SMALL/MEDIUM/LARGE/EXTRA_LARGE)
 - Orientation detection
 
-`DisplayMetricsManager` integrates with `ConfigurationChangedListener` for automatic updates.
+`DisplayMetricsManager` implements `OnDisplayMetricsChangedListener` and updates automatically on configuration changes.
 
 ## Multiwindow
 
@@ -156,7 +156,7 @@ for declaring app screens.
 - Multiwindow mode detection
 - Picture-in-picture support
 - Foldable device compatibility
-- State restoration
+- Layout hints and configuration-change handling
 
 ## Next steps
 

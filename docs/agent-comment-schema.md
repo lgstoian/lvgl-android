@@ -43,7 +43,7 @@ Rules:
 Unknown tags are a build failure. Dangling `@breadcrumb`/`@decision` references
 are a build failure. Unparsable `@machine-json` is a build failure.
 
-### Guard rule names (v1.2.0)
+### Guard rule names (v1.2.0 and v1.3.0)
 
 `@guard-rule rule=NAME test=ClassName` names must match a detector registered in
 `GuardRules`. The integration wiring rules introduced for general-app adoption
@@ -52,6 +52,11 @@ are all annotated `test=IntegrationGuardTest`:
 `wired-multiwindow-pip`, `wired-gesture-results`, `wired-performance-caller`,
 `wired-launcher-receiver`, `wired-accessibility-announcements`,
 `wired-camera-permission`, `wired-ui-event-bridge`.
+
+The v1.3.0 camera/motion wiring rules are annotated `test=V130GuardTest`:
+
+`wired-motion-config`, `wired-native-motion-setter`, `wired-scroll-throw`,
+`camera-aspect-active-array`, `wired-camera-aspect-listener`.
 
 These verify call paths, not file presence. Changing one requires updating its
 canary in `GuardCanaryTest`; see [CONTRIBUTING.md](../CONTRIBUTING.md).

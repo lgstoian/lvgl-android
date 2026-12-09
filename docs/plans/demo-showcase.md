@@ -19,8 +19,9 @@ static widgets. We replicate that with a reusable C++ animation engine.
 
 - **Library**: spring/easing animation engine lives in `lvgl-android` as reusable
   C++ (`lvgl_anim.h/.cpp`), ticked on the existing LVGL render thread.
-- **App**: a separate `:demo` Gradle module (clean separation from the sample
-  `:app`) that showcases the engine and grows as the research vehicle.
+- **App**: the showcase lives in the sample app (`DemoShowcaseActivity` +
+  `demo_showcase.cpp`), keeping the animation engine reusable while the demo
+  grows as the research vehicle.
 
 ## Phases
 
@@ -32,7 +33,7 @@ static widgets. We replicate that with a reusable C++ animation engine.
 - `Engine`       — registry ticked once per frame; tracks real wall-clock dt
 - Easing helpers (cubic back-out, elastic, bounce) for entrance effects
 
-Integration: `Engine::update(dt)` called from `lvgl_thread_func` right after
+Integration: `Engine::tick(dt)` called from `lvgl_thread_func` right after
 `lv_timer_handler()` so all object mutation stays on the LVGL thread.
 
 ### Phase 2 — Showcase content (the demo)
