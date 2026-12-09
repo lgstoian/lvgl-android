@@ -30,7 +30,7 @@ abstract class LvglGameActivity : LvglActivity() {
             field = value.coerceIn(30, 144)
         }
 
-    public override var immersiveMode: Boolean = true
+    override var immersiveMode: Boolean = true
 
     /**
      * Advances the game by one frame.

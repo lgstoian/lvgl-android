@@ -208,11 +208,17 @@ class GestureRecognizer(
      */
     fun handle(event: MotionEvent): Gestures? {
         val count = event.pointerCount
+        /* Coordinates of the pointer the action applies to; pointer 0 for a
+         * move, where every pointer is delivered at once. */
+        val index = event.actionIndex
+        val useIndex = event.actionMasked != MotionEvent.ACTION_MOVE && count > 0
+        val x = if (useIndex) event.getX(index) else event.x
+        val y = if (useIndex) event.getY(index) else event.y
         return handle(
             GestureFrame(
                 action = event.actionMasked,
-                x = event.x,
-                y = event.y,
+                x = x,
+                y = y,
                 pointerCount = count,
                 eventTime = event.eventTime,
                 pointer0X = if (count > 0) event.getX(0) else event.x,

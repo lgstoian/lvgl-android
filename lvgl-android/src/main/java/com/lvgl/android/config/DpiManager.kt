@@ -6,7 +6,7 @@
 package com.lvgl.android.config
 
 import android.content.Context
-import android.util.Log
+import kotlin.math.roundToInt
 
 /**
  * Converts between density-independent pixels and hardware pixels for the
@@ -30,7 +30,7 @@ class DpiManager(private val context: Context) {
 
     /** Converts [dp] to whole pixels using the current density. */
     fun dpToPx(dp: Float): Int {
-        return (dp * getDensity()).toInt()
+        return (dp * getDensity()).roundToInt()
     }
 
     /** Converts [px] to density-independent pixels. */
@@ -114,11 +114,6 @@ class DpiManager(private val context: Context) {
 
         /** Smallest width of at least 720 dp (large tablets). */
         EXTRA_LARGE
-    }
-
-    /** Holds the private log tag. */
-    companion object {
-        private const val TAG = "DpiManager"
     }
 }
 

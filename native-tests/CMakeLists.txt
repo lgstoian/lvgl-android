@@ -62,6 +62,7 @@ target_include_directories(native_tests PRIVATE
 target_compile_definitions(native_tests PRIVATE
     LV_CONF_INCLUDE_SIMPLE
     LV_KCONFIG_IGNORE
+    LV_ASSERT_CUSTOM_INCLUDE="lv_assert_handler.h"
 )
 
 if(MSVC)

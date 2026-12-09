@@ -415,8 +415,12 @@ lv_obj_t* ui_make_card(lv_obj_t* parent) {
 static lv_obj_t* make_section_caption(lv_obj_t* parent, const char* caption) {
     lv_obj_t* l = ui_make_label(parent, caption, g_tx.f_caption, g_pal.dim);
     lv_obj_set_width(l, LV_PCT(100));
-    const int avail_w = lv_obj_get_width(parent) - 2 * g_tx.lg;
-    ui_fit_label(l, avail_w, g_tx.f_caption);
+    /* The parent may not be laid out yet during a build; fall back to the
+     * screen width so fitting is not a no-op on the first build. */
+    int parent_w = lv_obj_get_width(parent);
+    if (parent_w <= 0 && lv_screen_active()) parent_w = lv_obj_get_width(lv_screen_active());
+    const int avail_w = parent_w - 2 * g_tx.lg;
+    if (avail_w > 0) ui_fit_label(l, avail_w, g_tx.f_caption);
     const lv_font_t* font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
     if (font) {
         lv_obj_set_height(l, lv_font_get_line_height(font));

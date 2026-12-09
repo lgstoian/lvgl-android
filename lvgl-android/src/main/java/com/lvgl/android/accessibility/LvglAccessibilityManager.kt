@@ -6,11 +6,8 @@
 package com.lvgl.android.accessibility
 
 import android.content.Context
-import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
-import com.lvgl.android.engine.LvglEngine
-import java.util.UUID
 
 /**
  * Manages accessibility features for the LVGL Android framework.
@@ -106,11 +103,6 @@ class LvglAccessibilityManager(private val context: Context) {
     /** Sets the content [description] announced for the element [viewId]. */
     fun setContentDescription(viewId: String, description: String) {
         LvglAccessibilityHelper.setContentDescription(viewId, description)
-    }
-
-    /** Holds the private log tag. */
-    companion object {
-        private const val TAG = "LvglAccessibilityManager"
     }
 }
 

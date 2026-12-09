@@ -118,7 +118,6 @@ struct Engine {
     std::mutex touchMutex;
     lv_indev_state_t touchState = LV_INDEV_STATE_RELEASED;
     lv_point_t touchPoint = {0, 0};
-    bool touchNew = false;
     /* LVGL polls the input device once per rendered frame. On a slow frame
      * (software GL can drop to a few fps) a short tap can fall entirely
      * between two polls, so the press is held until LVGL has observed it.
@@ -149,28 +148,17 @@ struct Engine {
     /* ROM-derived motion config (guarded by stateMutex). Applied to the indev
      * on display init and on a runtime config push. @see LvglMotionConfig */
     lvgl_android::lvgl_anim::MotionConfig motion;
-    bool motionSet = false;
 
     /* Last status text pushed from Kotlin + the screen it belongs to. Re-applied
      * by rebuild_screen() so an onResume rebuild never wipes live status. */
     std::string lastStatusText;
     int lastStatusScreen = -1;
 
-    /* Battery level (0..100, -1 = unknown) for the dashboard status bar. */
-    int  batteryLevel = -1;
-    bool batteryCharging = false;
-
     /* Real device facts for the dashboard device map. Written from the UI
      * thread, copied onto the LVGL thread by rebuild_screen() / the refresh
      * task. Index order is the nativeSetDeviceInfo JNI argument order. */
     std::mutex deviceInfoMutex;
     std::string devInfo[15];
-
-    /* Safe-area insets (px) from Android; the UI kit pads against them. */
-    uint32_t insetTop = 0;
-    uint32_t insetBottom = 0;
-    uint32_t insetLeft = 0;
-    uint32_t insetRight = 0;
 
     /* Last error message, exposed via nativeGetLastError. */
     char lastError[128] = {0};
@@ -314,7 +302,6 @@ static void touch_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     if (data->state == LV_INDEV_STATE_PRESSED) {
         engine->touchPressSeen = true;
     }
-    engine->touchNew = false;
 }
 
 static uint32_t tick_get_cb(void) {
@@ -1046,7 +1033,6 @@ Java_com_lvgl_android_engine_LvglEngine_nativeSetMotionConfig(JNIEnv* env, jobje
     {
         std::lock_guard<std::mutex> lock(engine->stateMutex);
         engine->motion     = cfg;
-        engine->motionSet  = true;
     }
     uint32_t interval_us = (uint32_t)std::lround(cfg.frame_interval_ms * 1000.0f);
     if (interval_us < 1000) interval_us = 1000;
@@ -1143,7 +1129,6 @@ Java_com_lvgl_android_engine_LvglEngine_nativeTouchEvent(JNIEnv* /*env*/, jobjec
         engine->touchPrimaryActive = false;
         engine->touchState = LV_INDEV_STATE_RELEASED;
     }
-    engine->touchNew = true;
 }
 
 /* ---- Screen / status / theme -------------------------------------------- */

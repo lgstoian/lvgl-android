@@ -4,12 +4,13 @@
  *
  * Host stand-in for <android/log.h>: the native sources log through
  * __android_log_print, so the test build redirects it to stderr.
+ * Written in C so it can be included by both LVGL's C sources and our C++.
  */
 #ifndef LVGL_ANDROID_TEST_ANDROID_LOG_H
 #define LVGL_ANDROID_TEST_ANDROID_LOG_H
 
-#include <cstdarg>
-#include <cstdio>
+#include <stdarg.h>
+#include <stdio.h>
 
 enum {
     ANDROID_LOG_UNKNOWN = 0,
@@ -24,13 +25,13 @@ enum {
 };
 
 static inline int __android_log_print(int prio, const char* tag, const char* fmt, ...) {
-    (void)prio;
-    std::fprintf(stderr, "[%s] ", tag ? tag : "native");
     va_list args;
+    (void)prio;
+    fprintf(stderr, "[%s] ", tag ? tag : "native");
     va_start(args, fmt);
-    std::vfprintf(stderr, fmt, args);
+    vfprintf(stderr, fmt, args);
     va_end(args);
-    std::fputc('\n', stderr);
+    fputc('\n', stderr);
     return 0;
 }
 

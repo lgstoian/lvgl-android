@@ -370,7 +370,7 @@ class LvglCameraPreview(private val context: Context) {
             facts.sensorOrientation, deviceRotationDegrees(), facingFront
         )
         synchronized(lock) {
-            pendingStill = PendingStill(onResult, rotation, setup.cameraId)
+            pendingStill = PendingStill(onResult, rotation)
         }
         try {
             val request = setup.device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
@@ -828,8 +828,7 @@ private data class StillSetup(
 /** A capture awaiting its JPEG, with the orientation written into the request. */
 private data class PendingStill(
     val callback: (StillCaptureResult?) -> Unit,
-    val rotation: Int,
-    val cameraId: String
+    val rotation: Int
 )
 
 /** Static camera facts needed to derive the real aspect, read once per camera. */

@@ -105,6 +105,8 @@ class LvglAccessibilityDelegate(
     fun dispatchFocusLost() {
         focused = false
         focusLostAnnouncement?.let { LvglAccessibilityHelper.announce(context, it) }
+        /* One-shot: a later plain focus loss must not re-announce old text. */
+        focusLostAnnouncement = null
     }
 
     /** Clears focus and announces [announcement] to the screen reader. */

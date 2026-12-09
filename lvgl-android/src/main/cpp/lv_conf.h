@@ -35,8 +35,6 @@ extern "C" {
 
 #define LV_USE_OS   LV_OS_NONE
 
-#define LV_USE_FS_IF 0
-
 #define LV_USE_DRAW_SW     1
 #define LV_USE_DRAW_VG_LITE 0
 
@@ -59,6 +57,9 @@ extern "C" {
 #define LV_USE_THEME_DEFAULT 1
 #define LV_THEME_DEFAULT_GROW 1
 
+/* The widget set stays complete on purpose: lvgl-android is a library, and a
+ * consumer's own C++ can create any LVGL widget next to the UI kit. Pruning it
+ * would be a feature removal, and the size budget already passes. */
 #define LV_USE_LABEL       1
 #define LV_USE_BUTTON      1
 #define LV_USE_SLIDER      1
@@ -89,14 +90,12 @@ extern "C" {
 #define LV_USE_CHART       1
 #define LV_USE_SCALE       1
 #define LV_USE_LINE        1
-#define LV_USE_OBSERVABLE  1
 
 #define LV_USE_FLEX        1
 #define LV_USE_GRID        1
 
 #define LV_USE_DRAW_ARM2D_SYNC  0
 #define LV_USE_DRAW_SDL         0
-#define LV_USE_DRAW_VG_LITE     0
 #define LV_USE_DRAW_OPENGLES    0
 
 #define LV_USE_LOG      1
@@ -107,14 +106,17 @@ extern "C" {
     #define LV_LOG_PRINTF   0
 #endif
 
+/* Use lv_assert_handler.h (LV_ASSERT_CUSTOM_INCLUDE in CMakeLists) whenever an
+ * LV_USE_ASSERT_* check is enabled. All are 0 today, so this only wires the
+ * handler for future debug builds. */
+#define LV_ASSERT_USE_CUSTOM_INCLUDE 1
+
 #define LV_USE_PERF_MONITOR     0
 #define LV_USE_MEM_MONITOR      0
 
 #define LV_USE_SNAPSHOT         0
 
 #define LV_USE_PROFILER         0
-
-#define LV_BUILD_EXPORT_SHARED  0
 
 #ifdef __cplusplus
 }

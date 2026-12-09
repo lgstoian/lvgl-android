@@ -390,38 +390,23 @@ void Engine::tick(float dt) {
 
 /* @breadcrumb BC-018 */
 void Engine::reset(bool keep_frame_callback) {
-    springs_.clear();
-    points_.clear();
-    colors_.clear();
+    /* Keeping the callback means the showcase was just built and its springs
+     * must survive too: clearing them would leave the live windows unticked. */
+    if (!keep_frame_callback) {
+        springs_.clear();
+        points_.clear();
+        colors_.clear();
+        /* A callback that outlives its screen is a use-after-free: the showcase
+         * sets it while building, so only the thread-start reset of a live
+         * showcase keeps it. Every other reset drops it. */
+        frame_callback_ = nullptr;
+    }
     last_dt_ = 0.016f;
-    /* A callback that outlives its screen is a use-after-free: the showcase
-     * sets it while building, so only the thread-start reset of a live
-     * showcase keeps it. Every other reset (engine destroy / shutdown) drops
-     * it — ui_reset_showcase() has already released the window objects by then. */
-    if (!keep_frame_callback) frame_callback_ = nullptr;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Factory helpers                                                            */
 /* -------------------------------------------------------------------------- */
-
-SpringValue* make_spring(float start, SpringConfig config) {
-    auto* s = new SpringValue(start, config);
-    Engine::instance().add_spring(s);
-    return s;
-}
-
-SpringPoint* make_point(lv_point_t start, SpringConfig config) {
-    auto* p = new SpringPoint(start, config);
-    Engine::instance().add_point(p);
-    return p;
-}
-
-SpringColor* make_color(lv_color_t start, SpringConfig config) {
-    auto* c = new SpringColor(start, config);
-    Engine::instance().add_color(c);
-    return c;
-}
 
 } /* namespace lvgl_anim */
 } /* namespace lvgl_android */

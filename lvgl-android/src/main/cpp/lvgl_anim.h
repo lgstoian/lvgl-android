@@ -456,12 +456,5 @@ private:
 inline const MotionConfig& motion_config() { return Engine::instance().motion_config(); }
 inline void set_motion_config(const MotionConfig& cfg) { Engine::instance().set_motion_config(cfg); }
 
-/* Convenience: create an Engine-managed spring (heap-allocated, owned by engine).
- * Caller uses the pointer; Engine frees nothing — these are meant to live as
- * long as the screen, e.g. as member objects accessed via raw pointers. */
-SpringValue*  make_spring(float start, SpringConfig config = SpringConfig::default_());
-SpringPoint*  make_point(lv_point_t start, SpringConfig config = SpringConfig::default_());
-SpringColor*  make_color(lv_color_t start, SpringConfig config = SpringConfig::default_());
-
 } /* namespace lvgl_anim */
 } /* namespace lvgl_android */
