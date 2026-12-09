@@ -120,7 +120,14 @@ class LvglEngine private constructor() {
         if (nativeHandle != 0L) nativeResume(nativeHandle)
     }
 
-    /** Pauses the render thread (the surface is gone). Safe to call any time. */
+    /**
+     * Marks the engine paused while the surface is gone.
+     *
+     * The render thread deliberately keeps running: a stale pause from the
+     * outgoing activity must not freeze a newly bound surface. Drawing is
+     * gated on the surface being valid, so this only records the lifecycle
+     * state. Safe to call any time.
+     */
     fun pause() {
         if (nativeHandle != 0L) nativePause(nativeHandle)
     }

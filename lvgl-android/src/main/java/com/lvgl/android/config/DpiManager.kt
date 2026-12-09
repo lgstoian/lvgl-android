@@ -116,5 +116,10 @@ class DpiManager(private val context: Context) {
         /** Smallest width of at least 720 dp (large tablets). */
         EXTRA_LARGE
     }
+
+    /** Holds the private log tag (the Companion is part of the published ABI). */
+    companion object {
+        private const val TAG = "DpiManager"
+    }
 }
 

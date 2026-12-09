@@ -104,5 +104,10 @@ class LvglAccessibilityManager(private val context: Context) {
     fun setContentDescription(viewId: String, description: String) {
         LvglAccessibilityHelper.setContentDescription(viewId, description)
     }
+
+    /** Holds the private log tag (the Companion is part of the published ABI). */
+    companion object {
+        private const val TAG = "LvglAccessibilityManager"
+    }
 }
 
