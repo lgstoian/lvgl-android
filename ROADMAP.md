@@ -1,326 +1,248 @@
-# LVGL Android Framework — Development Roadmap
+# LVGL Android Framework - Development Roadmap
 
-> Last updated: 2026-11-26
-> Current Phase: Phase 26 — ROM motion and sensor-accurate camera aspect
+> Revised: 2026-12-09 (post-audit)
+> Current release: v1.3.1 (versionCode 5)
+> Next milestone: v1.4.0 - measured performance and API contracts
+> This document is a plan, not a changelog. Release history lives in
+> [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
 
-## Overview
+## Mission
 
-This roadmap tracks planned improvements for the LVGL Android Framework. All phases are executed in order from top to bottom. No phases are skipped.
+Make LVGL a first-class, small and efficient UI surface inside ordinary
+Android apps: one rendering path you can adopt screen by screen, with
+Kotlin-first APIs, without giving up the platform.
 
-**Hard Rules:**
-- No duplication: Single source of truth for each component
-- No feature removals: All existing features preserved and enhanced
-- All app types: Activities, IME, launchers, games, camera
-- Material theme: Full Material 3 implementation
-- DPI adaptation: Dynamic scaling and orientation handling
-- Multiwindow: Full multiwindow + foldable + PiP support
-- LVGL version updates via Git submodule
+## Product principles
 
-## Completed Phases
+1. **Correctness before surface area.** A crash, a data race or a leak outranks
+   a new widget.
+2. **Verify the artifact that ships.** Every gate fails closed on missing or
+   malformed input, and the shipped APK/AAB is what gets tested.
+3. **Documentation is part of the product.** A claim is true, marked as
+   pending, or deleted - never aspirational.
+4. **Interop and escape hatches are first-class.** LVGL beside native views,
+   incrementally, with a way back to Compose/XML.
+5. **One source of truth per value** (version, wire format, AVD name,
+   copyright text).
+6. **Bound every wait** and fall back loudly.
+7. **Measure, don't assert.** Performance numbers come from a hardware run.
+8. **No feature removals.** Existing features are preserved and enhanced.
 
-### Phase 1: Project Foundation ✅
-- LVGL v9.6.0 as Git submodule
-- Library module (`lvgl-android`) + app module
-- Engine architecture (Kotlin singleton + native handle)
-- CMake build with core-only compilation
+## Hard rules
 
-### Phase 2: Core Framework ✅
-- `LvglEngine` singleton with native create/destroy/initdisplay
-- `LvglSurfaceView` with lifecycle awareness
-- `LvglActivity` base class
-- Touch input handled through JNI
-- Theme bridge for sync
+- No duplication: single source of truth for each component.
+- No feature removals: all existing features preserved and enhanced.
+- All app types: activities, IME, launchers, games, camera.
+- Material theme: full Material 3 implementation.
+- DPI adaptation: dynamic scaling and orientation handling.
+- Multiwindow: full multiwindow + foldable + PiP support.
+- LVGL version updates via Git submodule.
 
-### Phase 3: Material Design Theme ✅
-- `MaterialTheme` with Material 3 color tokens
-- Dark/light mode detection from system
-- `LvglThemeBridge` applying colors to LVGL
+## Where we are
 
-### Phase 4: Display & Configuration ✅
-- `DpiManager` for dp/px/sp conversion
-- `DisplayMetricsManager` for density info
-- `ConfigurationManager` for configuration change events
-- `MultiWindowManager` for multiwindow/PiP/foldable support
+Shipped and proven:
 
-### Phase 5: Specialized App Types ✅
-- `LvglInputMethodService` for keyboard apps
-- `LvglLauncherActivity` for launcher apps
-- `LvglGameActivity` for games (vsync, immersive mode)
-- `LvglCameraPreview` for camera integration
+- Process-wide engine, owner-scoped display rebinding and a dedicated render
+  thread.
+- Built-in screens, the `LvglUi` Kotlin DSL, the Material 3 component kit and
+  the tonal palette.
+- Activities, IME, launcher, game and camera app types.
+- Accessibility node bridge for app screens (ids >= 1000).
+- Hybrid interop sample.
+- Release gates, size budget and Google Play compliance checks.
+- A host-side native test harness with a tracking allocator (CI runs it under
+  AddressSanitizer).
 
-### Phase 6: Developer Experience ✅
-- JNI function naming convention documented
-- Engine bridge pattern fully connected
-- Build instructions with working commands
+Known weaknesses (from the December 2026 full audit):
 
-### Phase 7: Sample Application & Verification ✅
-- App builds, installs, runs on emulator
-- Screenshot captured and analyzed (rendering correct)
-- Emulator startup documented
+- Heap corruption was observed in a release-only, intermittent crash during the
+  full release walk; the layout-lint stale-root cause is fixed and two full
+  walks plus CI subsequently passed, but sanitizer coverage on device is still
+  missing.
+- Thread-safety and lifecycle contracts are stronger in the docs than in the
+  code; most of the audit's findings are fixed, the verification is not.
+- Tests concentrate on guards; several public classes still have no
+  behavioural test.
+- The performance table is still empty pending a hardware run.
 
-### Phase 8: Documentation Overhaul ✅
-- README.md rewritten with current architecture
-- AGENTS.md updated with current conventions and full troubleshooting table
-- ROADMAP.md created with all planned phases
-- ai-context.md maintained with all quirks
-- BUILDING.md quick start guide updated
+## How work is chosen
 
-### Phase 9: Demo Application ✅
-- Comprehensive demo with widget showcase, layout showcase, interactive demo
-- `LvglNavigation` helper for screen transitions
-- `nativeLoadDemo` JNI function for switching LVGL content
-- Fixed rendering: demo activities no longer call `setContentView()` (which replaced LVGL SurfaceView)
+Priority:
 
-### Phase 10: Enhanced Input ✅
-- `GestureRecognizer` with tap, long-press, swipe, pinch detection
-- `HardwareKeyboardHandler` for D-pad, Enter, Tab, etc.
-- `LvglInputProcessor` combining multi-touch and gesture recognition
-- `LvglSurfaceViewWithGestures` drop-in replacement
+- **P0** - crash, memory corruption, security, or a broken release artifact.
+- **P1** - incorrect behaviour, a broken contract, or false documentation.
+- **P2** - polish, performance evidence, adoption.
 
-### Phase 11: Accessibility ✅
-- `LvglAccessibilityManager` with TalkBack support
-- `LvglFocusNavigation` for D-pad/keyboard focus
-- `LvglScreenReader` for announcing LVGL focus changes
-- Accessibility service config in `res/xml`
+Sequencing rules:
 
-### Phase 12: Additional Sample Apps ✅
-- `GameSampleActivity` demonstrating `LvglGameActivity`
-- `LauncherSampleActivity` demonstrating `LvglLauncherActivity`
-- `CameraSampleActivity` demonstrating `LvglCameraPreview`
-- `MainActivity` menu linking all demos
+- P0 fixes ship in a patch release before any new feature.
+- A detector lands with a canary ([BC-014, BC-037](docs/agent-breadcrumbs.json)).
+- Docs change in the same PR as the behaviour.
+- A phase is done only when its acceptance criteria run in CI.
 
-### Phase 13: Testing & CI ✅
-- Unit tests: `DpiManagerTest`, `LvglNavigationTest`, `GestureLogicTest`
-- Guard tests: `HardRuleGuardTest`, `GuardRules`, `GuardCanaryTest`
-- Annotation tests: `MachineCommentParser`, `SourceComments`, `AnnotationValidator`,
-  `MachineCommentValidationTest`
-- Instrumented tests: `LvglActivityTest`, `LvglEngineLifecycleInstrumentedTest`
-- GitHub Actions CI workflow in `.github/workflows/ci.yml`
-- Build verified passing for debug and release
+## Phases 27-36 (the audit plan)
 
-### Phase 14: Multi-ABI & Performance ✅
-- `LvglPerformanceMonitor` for FPS, frame time tracking
-- CI workflow expanded with release builds
-- Multi-ABI: arm64-v8a + x86_64 both build and package; armeabi-v7a blocked by NDK r26b + CMake 3.22.1
+Phases 1-26 (v1.0.0-v1.3.0) are complete and are not repeated here; see
+[CHANGELOG.md](CHANGELOG.md). The phases below come from the December 2026
+audit and continue the numbering.
 
-### Phase 15: M5Tab5-Style Device Dashboard ✅
-- Home screen is now an Android system dashboard (screen id 0): full-screen
-  schematic drawn with LVGL primitives, floating control panels, status bar
-- Schematic chips describe a generic Android phone (Snapdragon SoC, AMOLED,
-  LPDDR5X, UFS 4.0, Wi-Fi 7, 5G modem, PMIC, USB-C, IMU, NFC, camera, audio)
-- Functional backlight + speaker volume panels drive real Android APIs via the
-  ScreenNavigator bridge (`LvglSystemControl`)
-- All seven samples remain reachable from the Demos panel
-- Every screen has the shared status bar (Wi-Fi, live clock, battery) and the
-  app runs immersive so it does not duplicate the Android system bar
-- Showcase restyled to the same palette; windows open responsive to the screen
-- Fixed: short taps dropped between LVGL polls on slow frames; navigator lost
-  after returning from a child activity
+### Phase 27 - Memory safety and crashes (P0) - IN PROGRESS
 
-### Phase 16: Beautiful-by-Default UI System ✅
-- `UiTokens` design tokens (spacing, radius, type) are the single source of
-  truth for every default style
-- `ui_make_scaffold` (status bar + header + scrollable body) is used by every
-  sample screen, so new screens are correctly inset and themed by construction
-- Overlap-proof layout primitives: `ui_make_row`, `ui_make_column`,
-  `ui_make_grid`, `ui_make_card`, `ui_make_section`, `ui_make_list_row`
-- `ui_fit_label` shrinks text to fit its box instead of clipping
-- Native layout lint reports overlapping siblings, out-of-bounds children and
-  clipped text to logcat (`LVGLLayout`) and to a JSON report
-  (`LvglEngine.dumpLayoutReport()`)
-- `LayoutLintRules` + `LayoutLintGuardTest` validate the report (with canaries);
-  the dynamic harness fails when any lint warning appears
+Work:
 
-### Phase 17: Device-Aware Dashboard + Window Polish ✅
-- The home map is now a phone outline filled with the components actually
-  detected on the device (SoC, RAM, storage, display, cameras, sensors)
-- `LvglDeviceInfo` collects Build / MemoryInfo / StatFs / DisplayMetrics /
-  CameraManager / SensorManager facts and maps platform ids to marketing names
-- Showcase windows use an opaque scrim and fuller content (gauges, four stat
-  rows, two progress bars)
-- Fixed: the window backdrop opacity was overridden by `apply_anim_values`, so
-  launcher tiles showed through
-- Fixed: chip labels spread to the chip edges; map chips now position their two
-  lines explicitly
+- Snackbar timer use-after-free on the action path (fixed).
+- Camera capture callbacks guarded against a closed reader and a failing
+  `setRepeatingRequest`; a still capture pending on a released session now
+  completes with `null` (fixed).
+- LVGL init flag reset after `lv_deinit`; render thread detaches from the JVM
+  (fixed).
+- Layout-report JSON bounds and the report timeout race (fixed).
 
-### Phase 18: Material 3 Palette & Component Kit ✅
-- `MaterialPalette` defines the 20 Material 3 tonal roles in a fixed index order
-  shared with the native `MaterialRole` enum; `MaterialTheme` resolves the
-  baseline scheme or Material You dynamic color (API 31+) and follows the system
-  dark/light mode (BC-029)
-- Native component kit: `ui_make_button` (filled/tonal/outlined/text + danger),
-  `ui_make_chip`, `ui_make_fab`, `ui_make_m3_card`, `ui_make_text_field`,
-  `ui_make_divider`, `ui_make_bottom_nav`, `ui_make_dialog`, `ui_make_snackbar`
-  and `ui_make_app_bar` (BC-030)
-- The dashboard uses M3 buttons, chips and a theme FAB; the widget showcase has a
-  `MATERIAL 3` gallery demonstrating every component
-- The showcase follows the palette and uses the M3 app bar
+Still open: an on-device sanitizer soak of every screen, and a reproducer test
+for the snackbar path (the native harness now exists for it).
 
-### Phase 19: APK Size Budget ✅
-- Release: R8 full mode, resource shrinking, per-ABI splits, static C++ STL,
-  legacy native packaging and `resConfigs("en")`
-- Per-ABI APK: 8.4 MB → ~1.3 MB; universal APK: ~2.1 MB
-- `tools/size-report.ps1` enforces 4 MB per ABI / 6 MB universal in CI (BC-031)
-- Build artifacts removed from git; `.gitignore` covers `build/`, `.gradle/`,
-  `.cxx/` and `screenshots/dynamic/`
+### Phase 28 - Threading and lifecycle contracts (P0/P1) - IN PROGRESS
 
-### Phase 20: Developer Toolkit & Release Prep ✅
-- `docs/quickstart.md`, `docs/public-api.md`, `template/` (copyable standalone
-  app) and the `com.lvgl.android.app` Gradle plugin (`build-logic/`) that
-  scaffolds a new module (BC-032)
-- `lvgl-android/consumer-rules.pro` keeps the JNI entry points and public API
-- `lvgl-android/api/lvgl-android.api` + `:lvgl-android:apiCheck` gate API changes
-- `maven-publish` coordinates `com.lvgl.android:lvgl-android:1.1.0`
-- `CHANGELOG.md`, `docs/release-checklist.md`, `tools/bump-version.ps1`
-- Release workflow: signed per-ABI APKs + AAB + `SHA256SUMS.txt`
+Work:
 
-### Phase 21: Kotlin UI Builder & SDK Docs ✅
-- `LvglUi` DSL: apps declare their own screens in Kotlin (`column`, `row`,
-  `label`, `button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`,
-  `divider`, `spacer`), serialised to JSON and rendered by the native UI kit
-- Node callbacks and `LvglUi.listener` deliver taps/value changes as typed
-  `LvglUiEvent`s; `LvglUi.updateNode()` patches a node from any thread
-- App screen ids start at `APP_SCREEN_BASE` (1000); `nativeSetScreen` accepts them
-- `AppDemoActivity` + `AppDemoScreen` demonstrate the builder end to end
-- KDoc on the whole public API and Dokka HTML output (`:lvgl-android:dokkaHtml`)
-- Standard KDoc tags are accepted by the machine-comment schema (BC-034)
-- `LvglEngine.initialize()` reports a missing native library through
-  `nativeLoadError` instead of crashing
+- `LvglUi` registry thread-safe; `LvglEngine.initialize()`/`shutdown()`/screen
+  registration synchronized; listeners, device info and screens replayed after
+  init (fixed).
+- Primary-pointer tracking so a secondary finger cannot release LVGL's touch
+  point (fixed).
+- Motion opt-out no longer pushes values or keeps the observer; refresh rate
+  read through `DisplayManager` (fixed).
+- `ConfigurationManager` copies its configuration; `DisplayMetricsManager`
+  uses the activity context (fixed).
+- IME surface and App Demo / Licenses screens released on destroy (fixed).
+- Accessibility provider returns truthful action results, tracks
+  accessibility focus and no longer crosses JNI per query (fixed).
 
-### Phase 22: Showcase Window Layout & Launcher Grid ✅
-- Fixed the showcase window content: it is now top-aligned with a consistent
-  12 dp gap instead of vertically centred (which left a large empty area and let
-  tall content overflow the header)
-- Fixed the System window gauges: the two columns now share the row equally and
-  the arcs are sized to fit, so they no longer overlap or spill outside the window
-- Fixed the Sensors window: the bars grow to fill the row, so the sensor names
-  no longer sit on top of the bars
-- Launcher demo: the installed apps are collected on a background thread and
-  rendered as a native scrollable grid; tapping an app launches it through a new
-  `LauncherAppListener` bridge
-- `LvglUi` dropdown node (options + selection callback) and the matching
-  `LvglUiEvent.Selected` event
+Still open: a concurrency stress test and lifecycle tests for stale-owner
+deinit and re-initialization.
 
-### Phase 23: Google Play Compatibility ✅
-- Target API 36 (the Play requirement from 31 August 2026), 64-bit ABIs, AAB
-  output and release signing.
-- Manifest: `dataExtractionRules`, `fullBackupContent`, `localeConfig`,
-  `enableOnBackInvokedCallback`, `resizeableActivity`, and a `LAUNCHER` package
-  visibility query.
-- Only the optional `CAMERA` permission is requested, at runtime, and the app is
-  fully usable without it.
-- `LicensesActivity` discloses the LVGL / AndroidX / Kotlin licences in-app.
-- `PRIVACY.md` and `docs/play-store.md` document the privacy policy and the
-  Play release checklist.
-- `PlayComplianceGuardTest` machine-checks the target API, ABIs, manifest
-  attributes, permission set, backup resources, privacy policy and licence
-  disclosure.
+### Phase 29 - Release integrity (P0) - DONE
 
-### Phase 24: Gate integrity and shipping verification ✅
-- Fail-closed gates: a malformed layout-lint report now fails `LayoutLintRules`
-  instead of parsing as zero issues; `PlayComplianceGuardTest` is a pure detector
-  with canaries that parses attribute values; `HardRuleGuardTest` scans every
-  `.kt` file under `app/src/main/java`; `size-report.ps1` fails when an expected
-  per-ABI release APK is missing. [BC-037]
-- Toolchain alignment: AGP and Gradle are upgraded so compileSdk/targetSdk 36 is
-  officially supported, and a Gradle check fails on an AGP/SDK mismatch.
-- Release artifact verification: CI adds a release APK smoke test and
-  `lintVitalRelease`, and the release workflow blocks on the smoke. The dynamic
-  harness can run against the release APK, so R8/JNI survival is proven at runtime.
-- Wiring canaries prove each detector is actually invoked by its guard test, not
-  merely defined. [BC-014, BC-037]
-- Shipped as **v1.1.0** (versionCode 2, 2026-11-24): the AAB is built with
-  `bundleRelease -Plvgl.bundleNoSplits=true` because ABI splits plus R8 resource
-  shrinking make `bundleRelease` fail; per-ABI APKs still come from
-  `assembleRelease`. [BC-037]
+Keystore resolved against the root project and a missing one fails the build;
+the release workflow rejects a debug certificate, derives notes from the tag,
+checks tag == `lvgl.versionName`, and runs the size budget and
+`lintVitalRelease`; CI builds the AAB; keystores and workflow outputs are
+ignored; checksums no longer include themselves.
 
-### Phase 25: General Android adoption, interop and governance ✅
+### Phase 30 - Documentation truth pass (P1) - DONE
 
-- **Positioning**: README now states why and when to use the framework for a
-  general Android app, with an honest trade-off table and pointers to interop
-  and escape hatches. It is no longer presented as embedded-only.
-- **Camera interop**: `LvglCameraPreview.selectPreviewSize(cameraId, target)`
-  and `chosenPreviewSize` fit the Camera2 preview to the closest available
-  YUV_420_888 aspect ratio; the native overlay is letterboxed/centred instead
-  of stretched. `allCameraIds()` enumerates logical and physical sensors and
-  the sample cycles cameras on tap.
-- **Integration guards**: `IntegrationGuardTest` adds seven fail-closed wiring
-  detectors (multiwindow/PiP, gesture results, performance sink, launcher
-  receiver, accessibility announcements, camera permission, UI event bridge)
-  with canaries. Presence of code is no longer treated as evidence that a
-  feature is wired. [BC-037]
-- **Hybrid sample**: `HybridSampleActivity` (`com.lvgl.sample`, not exported)
-  mixes `LvglSurfaceView` with native Android views and demonstrates both
-  directions of the bridge — native buttons → LVGL screen/text and LVGL node
-  events → native `TextView` via `LvglUi.listener` on the UI thread.
-- **Accessibility bridge**: `LvglSurfaceView.getAccessibilityNodeProvider()`
-  returns an internal node provider that mirrors `LvglUi` app screens
-  (ids ≥ 1000) as virtual nodes for TalkBack, with actions pushed back through
-  `LvglUi.updateNode()`. Scope and the native-view fallback are documented.
-- **Docs and governance**: new `docs/interop.md`, `docs/accessibility.md`,
-  `docs/performance.md`, `docs/migration.md`, `SECURITY.md` and `SUPPORT.md`;
-  CONTRIBUTING, release checklist, API/quickstart and README updated;
-  `1.2.0` released on 2026-11-25 (versionCode 3) with signed artifacts. Play
-  Console forms and the store listing remain a manual user step.
+Every "applies to" version, measured size, module path, renamed API and stale
+AI-context entry has been reconciled with the code, including the in-app LVGL
+licence notice and the camera privacy wording.
 
-### Phase 26: ROM Motion & Sensor-Accurate Camera Aspect ✅
+Still open: a `docsConsistency` guard that fails when `gradle.properties` and
+the governance docs disagree.
 
-- **Motion config**: `LvglMotionConfig` (`com.lvgl.android.motion`) polls
-  `ViewConfiguration` fling/touch constants, `Settings.Global` animation scales
-  and framework animation durations with bounded single-shot reads and
-  fallbacks, logs what it found and pushes it through
-  `LvglEngine.applyMotionConfig()` into the native engine.
-- **Applied by default**: `LvglActivity` installs the config on create and on
-  configuration change; native code applies the fling scale via
-  `lv_indev_set_scroll_throw()` and drives spring/window transition durations
-  from the polled values. Apps override with `setOverride(config)` or disable
-  with `setEnabled(false)`. Documented in `docs/motion.md`.
-- **Camera aspect**: `LvglCameraPreview` derives the effective display aspect
-  from `CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE` plus a
-  `CaptureResult` crop-region callback, publishes it through `displayAspect`
-  and `setDisplayAspectListener { aspect, width, height -> ... }`, and the
-  sample re-fits its native overlay from that callback.
-- **Guards**: `V130GuardTest` adds five fail-closed wiring detectors (motion
-  install, native setter declaration/call, scroll throw, active-array aspect,
-  aspect-listener subscription) with broken/clean canaries. Presence of code is
-  still not treated as evidence that a feature is wired. [BC-014, BC-037]
-- **Release**: `1.3.0` (versionCode 4) on 2026-11-26; performance results remain
-  explicitly pending a hardware run.
+### Phase 31 - Test depth (P1) - IN PROGRESS
 
----
+Done: `DpiManagerTest` rewritten with Robolectric (and the size-class bug it
+hid fixed), JUnit assertions in `GestureLogicTest`, isolated `LvglUiTest`,
+explicit/auto node-id collision fixed, crash-pattern detector hardened, the
+`setContentView` guard scoped to `LvglActivity` subclasses across both source
+trees.
 
-## Progress Tracking
+Still open:
 
-| Phase | Status | Started | Completed |
-|-------|--------|---------|-----------|
-| Phase 1: Project Foundation | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 2: Core Framework | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 3: Material Design Theme | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 4: Display & Configuration | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 5: Specialized App Types | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 6: Developer Experience | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 7: Sample App & Verification | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 8: Documentation Overhaul | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 9: Demo Application | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 10: Enhanced Input | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 11: Accessibility | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 12: Additional Sample Apps | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 13: Testing & CI | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 14: Multi-ABI & Performance | ✅ Complete | 2026-10-16 | 2026-10-16 |
-| Phase 15: M5Tab5-Style Device Dashboard | ✅ Complete | 2026-11-03 | 2026-11-03 |
-| Phase 16: Beautiful-by-Default UI System | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 17: Device-Aware Dashboard + Window Polish | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 18: Material 3 Palette & Component Kit | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 19: APK Size Budget | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 20: Developer Toolkit & Release Prep | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 21: Kotlin UI Builder & SDK Docs | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 22: Showcase Window Layout & Launcher Grid | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 23: Google Play Compatibility | ✅ Complete | 2026-11-04 | 2026-11-04 |
-| Phase 24: Gate Integrity and Shipping Verification | ✅ Complete | 2026-11-24 | 2026-11-24 |
-| Phase 25: General Android Adoption, Interop and Governance | ✅ Complete | 2026-11-25 | 2026-11-25 |
-| Phase 26: ROM Motion and Sensor-Accurate Camera Aspect | ✅ Complete | 2026-11-26 | 2026-11-26 |
+- Robolectric coverage for `LvglNodeAccessibilityProvider` and
+  `ConfigurationManager`.
+- Play-compliance canaries for every detector branch (shrink resources, backup
+  and locale attributes, `<queries>`, MainActivity filter, backup XML content,
+  privacy/licence files).
+- A real `LvglActivity`/engine lifecycle instrumented test (the current ones
+  test `DpiManager` and `initialize()` only).
+- Deduplicate the repo-root locator (eight copies) and the `assertClean` helper.
+- Generator test: respect the AGP/SDK guard and stop locking the file set.
+
+### Phase 32 - Frame pacing and performance evidence (P1)
+
+- Decide the pacing model: align LVGL refresh/indev timers with
+  `frameIntervalUs`, or clamp motion math to `LV_DEF_REFR_PERIOD`
+  (`lv_conf.h`, `lvgl_port.cpp`).
+- Run the hardware measurement and fill the `docs/performance.md` table.
+- Consider baseline profiles once numbers exist.
+
+### Phase 33 - Public API contracts (P1) - IN PROGRESS
+
+Done: performance monitor reset, charging status, package-replacement
+callbacks, nullable `captureFrame`, non-empty SoC name, dp rounding,
+action-pointer coordinates, gesture pointer index.
+
+Still open: `targetFps` semantics, `LvglLog` facade consistency, dead code
+(`TouchEvent`, unused fields), `FloatArray` data-class equality, and the
+undocumented public types in `docs/public-api.md`.
+
+### Phase 34 - Accessibility completion (P1)
+
+- Bounds fidelity, text/scroll semantics and the event stream beyond the
+  current virtual-node bridge.
+- A per-screen native-fallback matrix and a TalkBack manual test script.
+
+### Phase 35 - Interop and developer experience (P1)
+
+- Hybrid sample entry point and resolver gaps; `MainActivity` config handling.
+- Template/generator: one version source, 64-bit ABI note, AndroidX note,
+  overwrite protection (done), package validation (done).
+- Refresh the quickstart.
+
+### Phase 36 - LVGL currency (P2, not part of this release)
+
+- Evaluate LVGL 9.7, bump the submodule, re-run all guards and the hardware
+  smoke, and document API changes.
+
+## Later (unscheduled bets)
+
+- Compose wrapper (`LvglView` composable).
+- Baseline profiles and Macrobenchmark.
+- Multi-window/foldable test matrix on devices.
+- Golden-image tests for native screens.
+- Maven Central publishing.
+- A device sanitizer job in CI.
+- Gesture recognizer unification.
+- A real IME keyboard sample.
+- A native frame callback for `LvglPerformanceMonitor`.
+
+## Non-goals
+
+- Replacing Compose/XML as the app's primary UI toolkit.
+- Full TalkBack semantics inside the LVGL canvas.
+- Perfect vsync phase lock (a documented trade-off unless Phase 32 changes it).
+- 32-bit ABIs until the NDK/CMake combination supports them.
+- Multiple simultaneous live displays.
+- Automating Play Console forms or the store listing.
+
+## Success metrics for v1.4.0
+
+- Zero known crash, use-after-free or data-race findings in shipped code.
+- A release artifact proven release-signed by a gate.
+- Docs version/path consistency enforced by a guard test.
+- The performance table filled from a physical-device run.
+- `apiCheck` green with a documented public surface.
+- Every guard detector has broken, clean and wiring canaries.
+
+## Progress tracking
+
+| Phase | Status | Notes |
+|---|---|---|
+| 27. Memory safety and crashes | In progress | Fixes landed; device soak pending |
+| 28. Threading and lifecycle | In progress | Fixes landed; stress tests pending |
+| 29. Release integrity | Complete | v1.3.1 release verified it |
+| 30. Documentation truth | Complete | Consistency guard pending |
+| 31. Test depth | In progress | See remaining list |
+| 32. Frame pacing and performance | Not started | Needs hardware run |
+| 33. Public API contracts | In progress | Remaining polish |
+| 34. Accessibility completion | Not started | |
+| 35. Interop and developer experience | In progress | |
+| 36. LVGL currency | Deferred | Explicitly out of this release |
 
 ## Architecture Decision Records
+
+ADR-001..ADR-020 are unchanged and kept below (source files reference them as
+`ADR-NNN`). ADR-021 records the roadmap restructure.
 
 ### ADR-001: Use Git Submodule for LVGL Source
 
@@ -352,7 +274,8 @@ This roadmap tracks planned improvements for the LVGL Android Framework. All pha
 
 **Context**: LVGL timer handler needs regular calls without blocking UI thread.
 
-**Decision**: Dedicated thread at 5ms intervals with condition variable.
+**Decision**: A dedicated thread paced by one monotonic deadline derived from
+the display refresh rate, signalled by a condition variable.
 
 ### ADR-005: R/B Pixel Swap
 
@@ -406,8 +329,8 @@ This roadmap tracks planned improvements for the LVGL Android Framework. All pha
 
 **Status**: Accepted
 
-**Context**: AI agents and tools need structured comments, not prose, to read the
-intent behind non-obvious code.
+**Context**: AI agents and tools need structured comments, not prose, to read
+the intent behind non-obvious code.
 
 **Decision**: Source files carry `@tag key=value` annotations (guard-rule,
 invariant, decision, breadcrumb, machine-json, contract, ai-hint, why, do-not,
@@ -465,22 +388,22 @@ ABI, 6 MB universal, enforced by `tools/size-report.ps1` in CI. See `BC-031`.
 
 **Context**: Starting a new app should take minutes, not a copy of the sample.
 
-**Decision**: Ship a quickstart, a public API reference, a copyable `template/`, a
-`com.lvgl.android.app` Gradle plugin, consumer ProGuard rules and a
+**Decision**: Ship a quickstart, a public API reference, a copyable `template/`,
+a `com.lvgl.android.app` Gradle plugin, consumer ProGuard rules and a
 binary-compatibility API dump. See `BC-032`.
 
 ### ADR-017: Kotlin UI Builder
 
 **Status**: Accepted
 
-**Context**: The public API was screen-level only — an app could pick one of eight
-built-in screens but could not build its own UI, which made the framework
+**Context**: The public API was screen-level only - an app could pick one of
+eight built-in screens but could not build its own UI, which made the framework
 unsuitable for real apps.
 
 **Decision**: Apps declare screens with the `LvglUi` Kotlin DSL. The tree is
-serialised to JSON, rendered by the existing native UI kit (so there is still one
-source of truth for widget styling), and interactions return as typed events.
-App screen ids start at 1000. See `BC-033`.
+serialised to JSON, rendered by the existing native UI kit (so there is still
+one source of truth for widget styling), and interactions return as typed
+events. App screen ids start at 1000. See `BC-033`.
 
 ### ADR-018: Verify the artifact that ships
 
@@ -488,9 +411,9 @@ App screen ids start at 1000. See `BC-033`.
 
 **Context**: CI gates could pass on malformed or missing input, the manifest of
 the shipped APK was not inspected for exported components, and the emulator walk
-exercised only the debug APK. A release-only break — R8 shrinking JNI entry
-points, a missing ABI split, an exported sample activity, or an AGP/SDK mismatch —
-could therefore reach users unnoticed.
+exercised only the debug APK. A release-only break - R8 shrinking JNI entry
+points, a missing ABI split, an exported sample activity, or an AGP/SDK
+mismatch - could therefore reach users unnoticed.
 
 **Decision**: Make every gate fail closed on missing/malformed input, prove each
 detector with canaries (including wiring canaries), align the toolchain with API
@@ -521,46 +444,28 @@ both directions of the bridge. Documented in `docs/interop.md` and
 see its widgets. Announcements alone are not enough for exploration.
 
 **Decision**: Expose an `AccessibilityNodeProvider` on `LvglSurfaceView` that
-mirrors `LvglUi` app screens (ids ≥ 1000) as virtual nodes with actions pushed
+mirrors `LvglUi` app screens (ids >= 1000) as virtual nodes with actions pushed
 back through `LvglUi.updateNode()`. Built-in screens, exact geometry and native
 text/scroll semantics are explicitly out of scope; those screens use a native
 view fallback. Documented in `docs/accessibility.md`.
 
-## Change Log
+### ADR-021: The roadmap is a plan, not a changelog
 
-- **2026-10-16**: Roadmap created. Phases 1-8 marked complete.
-- **2026-10-16**: Phases 9-14 complete. Rendering fixed. Performance monitor, CI, unit tests added.
-- **2026-10-31**: Added ADR-011..013: machine-readable comment schema, breadcrumb trail, and canary tests (BC-014/015).
-- **2026-11-03**: Phase 15 — M5Tab5-style device dashboard replaces the list menu as
-  the home screen; full app restyle; functional backlight/volume panels
-  (BC-020..025).
-- **2026-11-04**: Phase 16 — design tokens, screen scaffold, overlap-proof layout
-  primitives, text auto-fit and the layout lint with CI reporting (BC-027).
-- **2026-11-04**: Phase 17 — the dashboard map reflects the real device and the
-  showcase windows use an opaque scrim with fuller content (BC-028).
-- **2026-11-04**: Phase 18 — Material 3 tonal palette with dynamic color and a
-  native Material 3 component kit (BC-029/030).
-- **2026-11-04**: Phase 19 — balanced size optimisation: ~1.3 MB per ABI with a CI
-  size budget (BC-031).
-- **2026-11-04**: Phase 20 — developer toolkit (quickstart, public API, template,
-  Gradle plugin, API dump, publishing, release workflow) (BC-032).
-- **2026-11-04**: Phase 21 — Kotlin UI builder (`LvglUi`), app-defined screens,
-  KDoc + Dokka, and the `AppDemoActivity` demo (BC-033/034).
-- **2026-11-04**: Phase 22 — showcase window content top-aligned, gauge/sensor
-  overlaps fixed, and a real launcher app grid with tap-to-launch.
-- **2026-11-04**: Phase 23 — Google Play compatibility: target API 36, backup
-  rules, predictive back, locale config, privacy policy and licence disclosure
-  (BC-035).
-- **2026-11-24**: Phase 24 — fail-closed gates and wiring canaries, AGP/Gradle
-  alignment for API 36, release-APK smoke with ABI presence and runtime JNI init,
-  and an audit of the shipped manifest (BC-037).
-- **2026-11-25**: Phase 25 — general Android positioning with honest trade-offs,
-  camera preview aspect fitting and camera cycling, integration wiring guards,
-  the hybrid interop sample, the TalkBack node-provider bridge and the new
-  adoption/docs/governance set (ADR-019/020). Shipped as v1.2.0 (versionCode 3).
-- **2026-11-26**: Phase 26 — ROM-derived motion (animation scales, framework
-  durations, ViewConfiguration fling/touch constants) ported into LVGL scroll
-  throw and spring/window transitions, and camera aspect derived from the
-  sensor active array plus a CaptureResult crop callback with a public
-  listener. Five new wiring guards with canaries; shipped as v1.3.0
-  (versionCode 4). Performance numbers still pending a hardware run.
+**Status**: Accepted
+
+**Context**: ROADMAP.md grew to several hundred lines of completed phases and
+duplicated CHANGELOG.md, while having no forward-looking section. Agents and
+contributors had to reconstruct what was next.
+
+**Decision**: Keep release history in CHANGELOG.md and tags. ROADMAP.md holds
+the mission, principles, current priorities, planned phases with acceptance
+criteria, non-goals and an ADR index/appendix. Completed phases are summarised,
+not enumerated. ADR-010's location decision remains in force for the ADR
+appendix.
+
+## Change log of this roadmap
+
+- 2026-10-16: Roadmap created.
+- 2026-11-26: Phase 26 complete; v1.3.0 shipped.
+- 2026-12-09: v1.3.1 shipped; revised after the full-project audit. Phases 1-26
+  compressed to history, Phases 27-36 added, ADR-021 added.
