@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-09
+
+Correctness, threading and release-integrity fixes. No public API changes.
+VersionCode 5.
+
+### Added
+
+- Host-side native test harness (`native-tests/`): builds real LVGL with the
+  production `lv_conf.h` and the production UI sources, stubs only the Android
+  layer, supports AddressSanitizer and runs in CI. It already caught a real
+  status-bar crash. [BC-014]
+- `lvglApp.overwrite` for the `com.lvgl.android.app` plugin; `createLvglApp`
+  refuses to overwrite existing files by default, and package names are
+  validated as dot-separated Java identifiers.
+
+### Changed
+
+- `LvglEngine.initialize()`, `shutdown()` and app-screen registration are
+  synchronized; the native handle and cached device info are volatile; the
+  launcher listener, device info and registered screens are replayed after
+  initialization, so a screen registered before the engine exists is no longer
+  lost. `LvglUi`'s registry is thread-safe.
+- Motion opt-out no longer pushes fallback values and unregisters the settings
+  observer; the refresh rate is read through `DisplayManager` so an
+  application context is enough.
+- The release workflow verifies the signing certificate, derives release notes
+  from the tag and fails on a tag/version mismatch, and runs the size budget and
+  `lintVitalRelease`; CI builds the AAB as a separate step.
+- The template and the scaffolding plugin read the framework version from one
+  constant that a unit test keeps in step with `gradle.properties`.
+
+### Fixed
+
+- Snackbar action left its auto-dismiss timer alive, which then deleted the
+  freed object (use-after-free).
+- The status bar crashed when device info had not been pushed, as in a plain
+  `LvglSurfaceView` interop host.
+- `ui_make_grid` resized the grid itself instead of each newly created child.
+- A secondary finger's lift could be forwarded as a release of LVGL's primary
+  touch point, latching the input device.
+- Camera still capture could crash on a closed reader, and a capture pending
+  on a released session could hang forever; preview session start failures are
+  now handled.
+- A second engine after `shutdown()` skipped `lv_init()`; the render thread now
+  detaches from the JVM on exit.
+- `ConfigurationManager` compared against the live framework `Configuration`.
+- Accessibility actions reported success unconditionally, accessibility focus
+  was not tracked, and node queries crossed JNI.
+- The IME sample leaked its `LvglSurfaceView`; the App Demo and Licenses
+  screens were never unregistered and started an activity from the LVGL thread.
+- Documentation: supported-version tables, release checklist, measured
+  APK/AAB sizes, module tree, in-app LVGL licence notice and camera-privacy
+  wording.
+
 ## [1.3.0] - 2026-11-26
 
 ROM-faithful motion and sensor-accurate camera aspect. VersionCode 4.

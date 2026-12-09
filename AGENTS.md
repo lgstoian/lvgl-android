@@ -86,7 +86,7 @@ cd "D:\Code\android lvgl"
 
 # AAB: bundle in a separate step with ABI splits disabled. Never combine this
 # with assembleRelease: splits + R8 resource shrinking make bundleRelease fail.
-.\gradlew.bat bundleRelease -Plvgl.bundleNoSplits=true --no-daemon
+.\gradlew.bat bundleRelease "-Plvgl.bundleNoSplits=true" --no-daemon
 .\tools\size-report.ps1
 .\gradlew.bat lintVitalRelease --no-daemon
 
@@ -169,7 +169,7 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 12. **UI kit**: all screens are declared in `demo_ui.h` and implemented in `demo_ui.cpp` (single source of truth)
 13. **Material 3 tonal palette**: `MaterialPalette` (20 roles) is the single contract between Android and LVGL; `MaterialTheme` resolves it (baseline or Material You dynamic color) and `nativeApplyTheme` pushes it; native derives every colour from it. [BC-029]
 14. **Material 3 component kit**: native widgets (buttons, chips, FAB, cards, text field, bottom nav, dialog, snackbar, app bar) render Material from the palette, so apps look native while staying pure LVGL. [BC-030]
-15. **Balanced size optimisation**: R8 full mode + resource shrinking + per-ABI splits + static C++ STL + legacy native packaging + `resConfigs("en")`; 1.31 MB arm64-v8a, 1.33 MB x86_64, 2.06 MB universal APK, 4.13 MB AAB. [BC-031]
+15. **Balanced size optimisation**: R8 full mode + resource shrinking + per-ABI splits + static C++ STL + legacy native packaging + `resourceConfigurations += "en"`; 1.36 MB arm64-v8a, 1.39 MB x86_64, 2.13 MB universal APK, 4.26 MB AAB. [BC-031]
 16. **Developer toolkit**: quickstart, public API reference, `template/`, the `com.lvgl.android.app` Gradle plugin, consumer ProGuard rules and a binary-compatibility API dump. [BC-032]
 17. **Kotlin UI builder**: apps declare their own screens with the `LvglUi` DSL; the tree is serialised to JSON and rendered by the native UI kit, with node callbacks and `updateNode()` for interactivity. App screen ids start at 1000. [BC-033]
 18. **Interop is a first-class surface**: `LvglSurfaceView` works in plain Activity/Fragment/Compose hosts, native views can be composited above it, and `HybridSampleActivity` proves both directions of the bridge with no JNI changes.
@@ -184,7 +184,7 @@ These are **review rules** (not yet machine-guarded); the machine-checkable rule
 are listed under "Guard Test Protection" below. Each rule is backed by a
 `@breadcrumb` in `docs/agent-breadcrumbs.json`.
 
-- Use `dpx(dp, dpi)` and `ui_font(dp, dpi)` for all spacing and fonts — never raw pixel
+- Use `ui_dpx(dp, dpi)` and `ui_font(dp, dpi)` for all spacing and fonts — never raw pixel
   values or `lv_font_montserrat_NN` directly (LVGL fonts are fixed pixel sizes). [BC-006]
 - Montserrat only ships up to **48 px**; the enabled ladder in `lv_conf.h` caps there.
 - Every container with more than one child must set an explicit layout (flex), or its

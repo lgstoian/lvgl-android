@@ -1,6 +1,6 @@
 # Support policy
 
-> Applies to v1.2.0. This is a small, community-maintained framework — not a
+> Applies to v1.3.0. This is a small, community-maintained framework — not a
 > commercially supported product. Documentation and the included sample are the
 > first line of support; please read them before opening an issue. Security
 > reports go to [SECURITY.md](SECURITY.md), not here.
@@ -9,9 +9,9 @@
 
 | Version | Status | Bug fixes | Security fixes |
 | --- | --- | --- | --- |
-| **1.2.x** | Current | Best effort | Yes |
-| 1.1.x | Previous | No | Critical only, best effort |
-| < 1.1.0 | End of life | No | No — upgrade |
+| **1.3.x** | Current | Best effort | Yes |
+| 1.2.x | Previous | No | Critical only, best effort |
+| < 1.2.0 | End of life | No | No — upgrade |
 
 Support follows the version in `gradle.properties`. We do not backport features
 to older releases; upgrading to the current version is the default advice.

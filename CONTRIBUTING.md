@@ -51,7 +51,7 @@ For changes that affect the shipped artifact or interop behaviour, also run:
 
 ```powershell
 .\gradlew.bat assembleRelease --no-daemon
-.\gradlew.bat bundleRelease -Plvgl.bundleNoSplits=true --no-daemon
+.\gradlew.bat bundleRelease "-Plvgl.bundleNoSplits=true" --no-daemon
 .\tools\size-report.ps1
 powershell -File tools\dynamic-test.ps1 -ApkPath app\build\outputs\apk\release\app-universal-release.apk
 ```

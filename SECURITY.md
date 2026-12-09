@@ -1,6 +1,6 @@
 # Security policy
 
-> Applies to v1.2.0. This project is a small, community-maintained Android
+> Applies to v1.3.0. This project is a small, community-maintained Android
 > framework. Security work is best-effort; there is no commercial support
 > contract and no guaranteed response SLA. See [SUPPORT.md](SUPPORT.md) for the
 > general support policy.
@@ -9,12 +9,12 @@
 
 | Version | Status | Security fixes |
 | --- | --- | --- |
-| **1.2.x** | Current release | Yes — fixes land here first |
-| 1.1.x | Previous release | Critical fixes only, best effort |
-| < 1.1.0 | Unsupported | No; upgrade to 1.2.x |
+| **1.3.x** | Current release | Yes — fixes land here first |
+| 1.2.x | Previous release | Critical fixes only, best effort |
+| < 1.2.0 | Unsupported | No; upgrade to 1.3.x |
 
 Version numbers come from `gradle.properties` (`lvgl.versionName` /
-`lvgl.versionCode`); v1.2.0 is versionCode 3. Only the sample app and the
+`lvgl.versionCode`); v1.3.0 is versionCode 4. Only the sample app and the
 `lvgl-android` library in this repository are covered by this policy.
 
 ## Reporting a vulnerability

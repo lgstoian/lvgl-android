@@ -71,8 +71,8 @@ A typical app keeps its normal Android architecture and uses this framework for 
 - Google Play ready: target API 36, 64-bit, AAB, runtime permissions, privacy
   policy and in-app licence disclosure
 - Space-efficient releases: R8 full mode, resource shrinking, per-ABI splits and the
-  static C++ STL — 1.31 MB arm64-v8a, 1.33 MB x86_64, 2.06 MB universal APK,
-  4.13 MB AAB
+  static C++ STL — 1.36 MB arm64-v8a, 1.39 MB x86_64, 2.13 MB universal APK,
+  4.26 MB AAB
 
 Both v1.3.0 features are **default SDK behaviour**, not opt-in samples:
 `LvglActivity` installs `LvglMotionConfig` on create/configuration change, and
@@ -110,7 +110,6 @@ android_lvgl/
 │   │   │   ├── ui/             # LvglUi DSL, nodes, events, JSON wire format
 │   │   │   └── util/           # LvglLog
 │   │   └── cpp/                # Native code (CMake): port, demo UI, animation, windows, app screens
-│   │       └── api/            # Binary-compatibility API dump (apiCheck)
 ├── app/                        # Sample application
 │   ├── src/main/
 │   │   ├── java/com/lvgl/sample/
@@ -164,8 +163,9 @@ APK: `app/build/outputs/apk/debug/app-universal-debug.apk`
 
 ## Demos
 
-Screenshots from the v1.1.0 build (2026-11-24); the v1.2.0 UI adds the hybrid
-and camera-preview interop demonstrations described in [docs/interop.md](docs/interop.md).
+Screenshots from the v1.1.0 build (2026-11-24); the UI has since gained the
+hybrid interop, camera-preview and ROM-motion demonstrations described in
+[docs/interop.md](docs/interop.md) and [docs/motion.md](docs/motion.md).
 
 | Device dashboard | Widget showcase |
 | --- | --- |
@@ -222,15 +222,15 @@ pwsh tools/size-report.ps1
 
 # AAB for Play: a separate step, because ABI splits and R8 shrinking together
 # make bundleRelease fail. Do not combine the two commands.
-.\gradlew.bat bundleRelease -Plvgl.bundleNoSplits=true
+.\gradlew.bat bundleRelease "-Plvgl.bundleNoSplits=true"
 ```
 
 | artefact | size |
 | --- | --- |
-| `app-arm64-v8a-release.apk` | 1.31 MB |
-| `app-x86_64-release.apk` | 1.33 MB |
-| `app-universal-release.apk` | 2.06 MB |
-| `app-release.aab` (Play artifact) | 4.13 MB |
+| `app-arm64-v8a-release.apk` | 1.36 MB |
+| `app-x86_64-release.apk` | 1.39 MB |
+| `app-universal-release.apk` | 2.13 MB |
+| `app-release.aab` (Play artifact) | 4.26 MB |
 
 The budget (4 MB per ABI, 6 MB universal) is enforced in CI. CI also runs a
 release-APK smoke test and `lintVitalRelease`.
