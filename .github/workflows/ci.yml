@@ -86,21 +86,6 @@ jobs:
     - name: Test the scaffolding plugin
       run: ./gradlew :build-logic:test --no-daemon --stacktrace
 
-  # Host-side native tests: real LVGL + the production UI kit, compiled by the
-  # host compiler. ASan turns screen build/teardown regressions into failures.
-  native:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: recursive
-    - name: Configure native tests (AddressSanitizer)
-      run: cmake -S native-tests -B native-tests/build -DCMAKE_BUILD_TYPE=Debug -DNATIVE_TESTS_ASAN=ON
-    - name: Build native tests
-      run: cmake --build native-tests/build -j
-    - name: Run native tests
-      run: native-tests/build/native_tests
-
     - name: Upload APKs
       uses: actions/upload-artifact@v4
       if: success()
@@ -215,3 +200,18 @@ jobs:
         profile: pixel_5
         emulator-boot-timeout: 1500
         script: SMOKE_ONLY=1 sh tools/ci-dynamic.sh
+
+  # Host-side native tests: real LVGL + the production UI kit, compiled by the
+  # host compiler. ASan turns screen build/teardown regressions into failures.
+  native:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - name: Configure native tests (AddressSanitizer)
+      run: cmake -S native-tests -B native-tests/build -DCMAKE_BUILD_TYPE=Debug -DNATIVE_TESTS_ASAN=ON
+    - name: Build native tests
+      run: cmake --build native-tests/build -j
+    - name: Run native tests
+      run: native-tests/build/native_tests
