@@ -127,9 +127,11 @@ int32_t motion_path(const lv_anim_t* anim) {
     }
     const float eased = eval_interpolator(cfg.fast_out_slow_in, t);
     int32_t step = (int32_t)std::lround(eased * (float)RESOLUTION);
-    int32_t value = step * (anim->end_value - anim->start_value);
-    value >>= RES_SHIFT;
-    return value + anim->start_value;
+    /* 64-bit product: step can be 1024 and the value span can be full int32.
+     * Round toward zero so decreasing animations are not biased by one. */
+    int64_t delta = ((int64_t)anim->end_value - (int64_t)anim->start_value) * (int64_t)step;
+    int64_t value = delta >= 0 ? (delta >> RES_SHIFT) : -((-delta) >> RES_SHIFT);
+    return (int32_t)(value + anim->start_value);
 }
 
 void apply_motion_path(lv_anim_t* anim) {

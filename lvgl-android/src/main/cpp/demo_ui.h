@@ -411,7 +411,7 @@ void ui_set_battery_level(int level, bool charging);
 /* ---- Entry point ---------------------------------------------------------
  * Clean the active screen and build the requested one. Must run on the LVGL
  * thread (see lvgl_port.cpp). `dpi` is the real display density. */
-void launch_screen(int screen_id, int dpi, const UiTheme& theme);
+int launch_screen(int screen_id, int dpi, const UiTheme& theme);
 
 /* ---- Motion-config plumbing -------------------------------------------------
  * The ROM-derived config is resolved on the Kotlin side and pushed through the

@@ -399,15 +399,17 @@ static void rebuild_screen(Engine* engine, int screen_id) {
     LOGI("screen transition id=%d role=medium expected2%%=%.1fms", screen_id,
          lvgl_anim::MotionConfig::settle_ms_from_spring(
              lvgl_anim::motion_config().medium_spring));
-    /* launch_screen() (demo_ui.cpp) cleans + builds the requested screen. */
-    launch_screen(screen_id, dpi, theme);
+    /* launch_screen() (demo_ui.cpp) cleans + builds the requested screen and
+     * returns the id it actually built (an unregistered app screen falls back
+     * to Home). */
+    const int built_screen = launch_screen(screen_id, dpi, theme);
     {
         std::lock_guard<std::mutex> state_lock(engine->stateMutex);
-        engine->currentScreenId = screen_id;
+        engine->currentScreenId = built_screen;
         engine->pendingScreenId = -1;
     }
     /* Restore the live status text for this screen (camera/game/launcher). */
-    if (status_screen == screen_id && !status_text.empty()) {
+    if (status_screen == built_screen && !status_text.empty()) {
         lv_obj_t* status = ui_current_status_label();
         if (status) lv_label_set_text(status, status_text.c_str());
     }
@@ -430,6 +432,11 @@ static void rebuild_screen(Engine* engine, int screen_id) {
  * custom) untouched. Walking the live screen each frame keeps this automatic
  * for every consumer app — no demo-code dependency — and catches animations
  * started after config changes. */
+/* Internal LVGL symbol (defined in lv_anim.c but not in the public header):
+ * lets the per-frame motion walk run only while an animation exists, instead
+ * of scanning the whole object tree on every frame of a static screen. */
+extern "C" uint16_t lv_anim_count_running(void);
+
 static void apply_motion_path_to_transitions(lv_obj_t* obj) {
     if (!obj) return;
     if (lvgl_anim::is_spring_driven(obj)) return;
@@ -536,7 +543,9 @@ static void lvgl_thread_func(Engine* engine) {
         /* Framework transitions use the ROM interpolator shape. @why LVGL
          * hardcodes ease_out for scroll/throw and style transitions; the sampled
          * curve is what makes the whole UI feel like the device's own motion. */
-        if (lv_screen_active()) apply_motion_path_to_transitions(lv_screen_active());
+        if (lv_anim_count_running() > 0 && lv_screen_active()) {
+            apply_motion_path_to_transitions(lv_screen_active());
+        }
 
         /* One LVGL tick per deadline. The returned "time to next timer" is no
          * longer used as an extra sleep; that was the pacing bug. */

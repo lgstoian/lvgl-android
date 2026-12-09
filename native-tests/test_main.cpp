@@ -334,6 +334,45 @@ static void test_lint_timer_survives_display_rebuild() {
     pump(600);   /* before the fix this walked the deleted screen */
 }
 
+static int g_dialog_actions = 0;
+
+static void dialog_action_cb(int action, void* /*user_data*/) {
+    g_dialog_actions += action;
+}
+
+/*
+ * Regression: the dialog card is decorative, so a tap on its body used to fall
+ * through to the scrim and dismiss the dialog. Tapping the scrim itself must
+ * still dismiss it.
+ */
+static void test_dialog_body_tap_does_not_dismiss() {
+    build_home();
+    g_dialog_actions = 0;
+    lv_obj_t* scrim = ui_make_dialog(lv_screen_active(), "Title", "Message",
+                                    nullptr, 0, dialog_action_cb, nullptr);
+    CHECK(scrim != nullptr);
+    if (!scrim) return;
+    lv_obj_update_layout(lv_screen_active());
+
+    lv_obj_t* card = lv_obj_get_child(scrim, 0);
+    CHECK(card != nullptr);
+    if (card) tap(card);
+    CHECK(lvgl_test_is_live(scrim));
+    CHECK(g_dialog_actions == 0);
+
+    /* A tap on the scrim outside the card still closes it (action 0). */
+    lv_area_t area;
+    lv_obj_get_coords(scrim, &area);
+    g_input_point.x = area.x1 + 4;
+    g_input_point.y = area.y1 + 4;
+    g_input_state = LV_INDEV_STATE_PRESSED;
+    pump(50);
+    g_input_state = LV_INDEV_STATE_RELEASED;
+    pump(50);
+    CHECK(!lvgl_test_is_live(scrim));
+    CHECK(g_dialog_actions == 0);
+}
+
 int main() {
     setup_display();
     make_input();
@@ -343,6 +382,7 @@ int main() {
         { "grid_sizes_children_not_itself", test_grid_sizes_children_not_itself },
         { "every_screen_builds_and_rebuilds", test_every_screen_builds_and_rebuilds },
         { "layout_report_is_well_formed", test_layout_report_is_well_formed },
+        { "dialog_body_tap_does_not_dismiss", test_dialog_body_tap_does_not_dismiss },
         { "showcase_window_rebuild_stress", test_showcase_window_rebuild_stress },
         { "lint_timer_survives_display_rebuild", test_lint_timer_survives_display_rebuild },
     };

@@ -446,7 +446,7 @@ lv_obj_t* ui_make_list_row(lv_obj_t* parent, const char* icon,
     lv_obj_set_style_radius(row, g_tx.r_md, LV_PART_MAIN);
     lv_obj_set_style_bg_color(row, g_pal.card, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(row, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(row, ui_dpx(1, g_dpi), LV_PART_MAIN);
     lv_obj_set_style_border_color(row, g_pal.divider, LV_PART_MAIN);
     if (icon) {
         ui_make_label(row, icon, g_tx.f_body, g_pal.primary);
@@ -888,6 +888,10 @@ lv_obj_t* ui_make_dialog(lv_obj_t* parent, const char* title, const char* messag
     lv_obj_set_style_shadow_width(card, ui_dpx(16, g_dpi), LV_PART_MAIN);
     lv_obj_set_style_shadow_opa(card, LV_OPA_40, LV_PART_MAIN);
     lv_obj_set_style_shadow_offset_y(card, ui_dpx(4, g_dpi), LV_PART_MAIN);
+    /* ui_make_m3_card is decorative, so without this a tap on the dialog body
+     * falls through to the scrim and dismisses the dialog. It must be clickable
+     * for the stop-propagation handler below to receive the event. */
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(card, on_stop_propagate, LV_EVENT_ALL, nullptr);
 
     if (title && *title) {
@@ -2428,7 +2432,7 @@ void build_launcher_screen(int /*dpi*/) {
         lv_obj_set_style_radius(row, ui_dpx(10, g_dpi), LV_PART_MAIN);
         lv_obj_set_style_bg_color(row, g_pal.card, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_border_width(row, 1, LV_PART_MAIN);
+        lv_obj_set_style_border_width(row, ui_dpx(1, g_dpi), LV_PART_MAIN);
         lv_obj_set_style_border_color(row, g_pal.divider, LV_PART_MAIN);
         lv_obj_set_user_data(row, (void*)g_launcherBuildPackages[i].c_str());
         lv_obj_add_event_cb(row, on_launcher_app_clicked, LV_EVENT_CLICKED, nullptr);
@@ -2688,7 +2692,7 @@ lv_obj_t* ui_begin_screen(int dpi) {
     return make_screen(g_theme, dpi);
 }
 
-void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
+int launch_screen(int screen_id, int dpi, const UiTheme& theme) {
     static const ScreenBuilder builders[] = {
         build_home_screen,
         build_widget_screen,
@@ -2703,6 +2707,7 @@ void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
     if (screen_id < 0) {
         screen_id = SCREEN_HOME;   /* never show a blank screen */
     }
+    int effective_id = screen_id;
 
     /* Rebuilding any screen, including the showcase itself, destroys the
      * previous showcase's windows (lv_obj_clean below), and their springs are
@@ -2754,10 +2759,12 @@ void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
         /* App-defined screen (Kotlin UI builder). */
         if (!ui_build_app_screen(screen_id, g_dpi)) {
             builders[SCREEN_HOME](dpi);
+            effective_id = SCREEN_HOME;
         }
     } else {
         if (screen_id >= SCREEN_COUNT) {
             screen_id = SCREEN_HOME;
+            effective_id = SCREEN_HOME;
         }
         builders[screen_id](dpi);
     }
@@ -2775,6 +2782,7 @@ void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
     }
 
     lv_obj_invalidate(lv_screen_active());
+    return effective_id;
 }
 
 #if defined(__clang__) || defined(__GNUC__)
