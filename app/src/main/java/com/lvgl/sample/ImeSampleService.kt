@@ -28,6 +28,9 @@ class ImeSampleService : LvglInputMethodService() {
     private var keyboardView: LvglSurfaceView? = null
 
     override fun onCreateKeyboardView(): View {
+        /* InputMethodService can call this again after a config/theme change;
+         * the old surface must detach from the engine before it is replaced. */
+        keyboardView?.destroy()
         registerKeyboardScreen()
         LvglEngine.instance.setScreen(KEYBOARD_SCREEN_ID)
         return LvglSurfaceView(this).also { keyboardView = it }
@@ -76,6 +79,7 @@ class ImeSampleService : LvglInputMethodService() {
 
     override fun onDestroy() {
         LvglUi.unregisterScreen(KEYBOARD_SCREEN_ID)
+        keyboardView?.destroy()
         keyboardView = null
         super.onDestroy()
     }

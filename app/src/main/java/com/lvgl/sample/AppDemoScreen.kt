@@ -6,6 +6,9 @@
 package com.lvgl.sample
 
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import com.lvgl.android.ui.LvglUi
 
 /**
@@ -31,31 +34,34 @@ object AppDemoScreen {
     /** Declares the screen; safe to call more than once (it replaces the tree). */
     fun register(context: Context) {
         var taps = 0
+        /* The registry is process-wide: hold the application context, never the
+         * activity, in callbacks that live until unregisterScreen(). */
+        val appContext = context.applicationContext
 
-        LvglUi.registerScreen(SCREEN_ID, title = context.getString(R.string.app_demo_title)) {
+        LvglUi.registerScreen(SCREEN_ID, title = appContext.getString(R.string.app_demo_title)) {
             column {
-                label(context.getString(R.string.app_demo_heading), sizeDp = 20)
-                label(context.getString(R.string.app_demo_body), sizeDp = 13)
+                label(appContext.getString(R.string.app_demo_heading), sizeDp = 20)
+                label(appContext.getString(R.string.app_demo_body), sizeDp = 13)
                 spacer(8)
 
                 column(card = true) {
-                    label(context.getString(R.string.app_demo_button_section), sizeDp = 12)
-                    label(context.getString(R.string.app_demo_taps, 0), sizeDp = 18, id = ID_COUNTER)
+                    label(appContext.getString(R.string.app_demo_button_section), sizeDp = 12)
+                    label(appContext.getString(R.string.app_demo_taps, 0), sizeDp = 18, id = ID_COUNTER)
                     spacer(4)
-                    button(context.getString(R.string.app_demo_tap), fillWidth = true, id = ID_TAP) {
+                    button(appContext.getString(R.string.app_demo_tap), fillWidth = true, id = ID_TAP) {
                         taps++
                         LvglUi.updateNode(
                             SCREEN_ID, ID_COUNTER,
-                            text = context.getString(R.string.app_demo_taps, taps)
+                            text = appContext.getString(R.string.app_demo_taps, taps)
                         )
                     }
                 }
                 spacer(8)
 
                 column(card = true) {
-                    label(context.getString(R.string.app_demo_slider_section), sizeDp = 12)
+                    label(appContext.getString(R.string.app_demo_slider_section), sizeDp = 12)
                     label(
-                        context.getString(R.string.app_demo_value, 40),
+                        appContext.getString(R.string.app_demo_value, 40),
                         sizeDp = 18,
                         id = ID_SLIDER_VALUE
                     )
@@ -63,18 +69,18 @@ object AppDemoScreen {
                     slider(40, 0, 100, id = ID_SLIDER) { value ->
                         LvglUi.updateNode(
                             SCREEN_ID, ID_SLIDER_VALUE,
-                            text = context.getString(R.string.app_demo_value, value)
+                            text = appContext.getString(R.string.app_demo_value, value)
                         )
                     }
                 }
                 spacer(8)
 
                 column(card = true) {
-                    label(context.getString(R.string.app_demo_toggles_section), sizeDp = 12)
+                    label(appContext.getString(R.string.app_demo_toggles_section), sizeDp = 12)
                     spacer(4)
                     toggle(true, id = ID_WIFI) { }
                     checkbox(
-                        context.getString(R.string.app_demo_notifications),
+                        appContext.getString(R.string.app_demo_notifications),
                         false,
                         id = ID_NOTIFICATIONS
                     ) { }
@@ -82,30 +88,30 @@ object AppDemoScreen {
                 spacer(8)
 
                 column(card = true) {
-                    label(context.getString(R.string.app_demo_dropdown_section), sizeDp = 12)
+                    label(appContext.getString(R.string.app_demo_dropdown_section), sizeDp = 12)
                     spacer(4)
                     dropdown(
                         listOf(
-                            context.getString(R.string.app_demo_option_a),
-                            context.getString(R.string.app_demo_option_b),
-                            context.getString(R.string.app_demo_option_c)
+                            appContext.getString(R.string.app_demo_option_a),
+                            appContext.getString(R.string.app_demo_option_b),
+                            appContext.getString(R.string.app_demo_option_c)
                         ),
                         0,
                         id = ID_DROPDOWN
                     ) { index ->
                         LvglUi.updateNode(
                             SCREEN_ID, ID_DROPDOWN_VALUE,
-                            text = context.getString(R.string.app_demo_option, index + 1)
+                            text = appContext.getString(R.string.app_demo_option, index + 1)
                         )
                     }
                     spacer(4)
-                    label(context.getString(R.string.app_demo_option, 1), sizeDp = 14,
+                    label(appContext.getString(R.string.app_demo_option, 1), sizeDp = 14,
                           id = ID_DROPDOWN_VALUE)
                 }
                 spacer(8)
 
                 column(card = true) {
-                    label(context.getString(R.string.app_demo_gauges_section), sizeDp = 12)
+                    label(appContext.getString(R.string.app_demo_gauges_section), sizeDp = 12)
                     spacer(8)
                     progress(65, 100)
                     spacer(8)
@@ -113,10 +119,14 @@ object AppDemoScreen {
                 }
                 spacer(8)
 
-                button(context.getString(R.string.app_demo_licenses), fillWidth = true) {
-                    context.startActivity(
-                        android.content.Intent(context, LicensesActivity::class.java)
-                    )
+                button(appContext.getString(R.string.app_demo_licenses), fillWidth = true) {
+                    /* Node callbacks run on the LVGL thread; Android work must
+                     * hop to the main thread. */
+                    val intent = Intent(appContext, LicensesActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Handler(Looper.getMainLooper()).post {
+                        appContext.startActivity(intent)
+                    }
                 }
             }
         }

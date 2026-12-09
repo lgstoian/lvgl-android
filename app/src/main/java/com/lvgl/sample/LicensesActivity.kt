@@ -28,8 +28,13 @@ class LicensesActivity : LvglActivity() {
         setLvglScreen(SCREEN_ID)
     }
 
+    override fun onDestroy() {
+        LvglUi.unregisterScreen(SCREEN_ID)
+        super.onDestroy()
+    }
+
     companion object {
-        /** App-defined screen id; built-in screens occupy `0..1000`. */
+        /** App-defined screen id; built-in screens occupy `0..7`. */
         const val SCREEN_ID = 1001
     }
 }

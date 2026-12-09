@@ -7,6 +7,7 @@ package com.lvgl.sample
 
 import com.lvgl.android.activity.LvglActivity
 import com.lvgl.android.navigation.LvglNavigation
+import com.lvgl.android.ui.LvglUi
 
 /**
  * Demonstrates the Kotlin UI builder.
@@ -23,5 +24,12 @@ class AppDemoActivity : LvglActivity() {
         LvglNavigation.pushScreen("AppDemo")
         AppDemoScreen.register(this)
         setLvglScreen(AppDemoScreen.SCREEN_ID)
+    }
+
+    override fun onDestroy() {
+        /* The screen registry is process-wide: without this the tree and its
+         * callbacks (which capture a Context) outlive the activity. */
+        LvglUi.unregisterScreen(AppDemoScreen.SCREEN_ID)
+        super.onDestroy()
     }
 }
