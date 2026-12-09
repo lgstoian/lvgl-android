@@ -12,9 +12,11 @@
  * Lifecycle:
  *   nativeCreate()        -> allocate engine, no LVGL yet.
  *   nativeInitDisplay()   -> lv_init, create display+indev, build the current
- *                            screen (consuming any pendingDemoId), start thread.
+ *                            screen, start the render thread (or rebind the
+ *                            surface when the size is unchanged).
  *   nativeScreen*()       -> enqueue screen/status/theme changes.
- *   nativeDeinitDisplay() -> stop thread, tear down display, release window.
+ *   nativeDeinitDisplay() -> stop drawing to the surface; the display and the
+ *                            render thread stay alive for the next activity.
  *   nativeDestroy()       -> lv_deinit, free engine.
  *
  * Surface recreation: nativeDeinitDisplay/nativeInitDisplay pair recreates the

@@ -5,6 +5,8 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.annotations
 
+import com.lvgl.android.TestRepo
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -25,10 +27,7 @@ class MachineCommentValidationTest {
 
     private val repoRoot: File = locateRepoRoot()
 
-    private fun locateRepoRoot(): File =
-        generateSequence(File("").absoluteFile) { it.parentFile }
-            .firstOrNull { File(it, "app/src/main/java").isDirectory }
-            ?: File("..").absoluteFile
+    private fun locateRepoRoot(): File = TestRepo.root
 
     private val trailFile = File(repoRoot, "docs/agent-breadcrumbs.json")
     private val roadmapFile = File(repoRoot, "ROADMAP.md")

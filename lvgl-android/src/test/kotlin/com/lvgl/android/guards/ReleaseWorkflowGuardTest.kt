@@ -5,6 +5,8 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.guards
 
+import com.lvgl.android.TestRepo
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -27,10 +29,7 @@ class ReleaseWorkflowGuardTest {
     private val ciWorkflow: File = File(workflowDir, "ci.yml")
     private val releaseWorkflow: File = File(workflowDir, "release.yml")
 
-    private fun locateRepoRoot(): File =
-        generateSequence(File("").absoluteFile) { it.parentFile }
-            .firstOrNull { File(it, "app/src/main/java").isDirectory }
-            ?: File("..").absoluteFile
+    private fun locateRepoRoot(): File = TestRepo.root
 
     @Test
     fun guardTestCanSeeWorkflows() {

@@ -5,6 +5,8 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.guards
 
+import com.lvgl.android.TestRepo
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -22,10 +24,7 @@ class ReleaseArtifactGuardTest {
     private val repoRoot: File = locateRepoRoot()
     private val script: File = File(repoRoot, "tools/size-report.ps1")
 
-    private fun locateRepoRoot(): File =
-        generateSequence(File("").absoluteFile) { it.parentFile }
-            .firstOrNull { File(it, "app/src/main/java").isDirectory }
-            ?: File("..").absoluteFile
+    private fun locateRepoRoot(): File = TestRepo.root
 
     @Test
     fun sizeReportAssertsEveryExpectedAbi() {

@@ -5,6 +5,8 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.guards
 
+import com.lvgl.android.TestRepo
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -28,10 +30,7 @@ class DynamicHarnessGuardTest {
     private val repoRoot: File = locateRepoRoot()
     private val harness: File = File(repoRoot, "tools/dynamic-test.ps1")
 
-    private fun locateRepoRoot(): File =
-        generateSequence(File("").absoluteFile) { it.parentFile }
-            .firstOrNull { File(it, "app/src/main/java").isDirectory }
-            ?: File("..").absoluteFile
+    private fun locateRepoRoot(): File = TestRepo.root
 
     /** The harness's crash regex, extracted from its single-quoted assignment. */
     private fun crashPattern(): Regex {

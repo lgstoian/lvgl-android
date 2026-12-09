@@ -41,10 +41,7 @@ class HardRuleGuardTest {
      * path resolved outside the repository, `File.exists()` was false, and two
      * of the three rules below became no-ops.
      */
-    private val repoRoot: File =
-        generateSequence(File("").absoluteFile) { it.parentFile }
-            .firstOrNull { File(it, "app/src/main/java").isDirectory }
-            ?: File("..").absoluteFile
+    private val repoRoot: File = TestRepo.root
 
     private val appSrc = File(repoRoot, "app/src/main/java")
     private val librarySrc = File(repoRoot, "lvgl-android/src/main/java")

@@ -45,6 +45,10 @@ internal class LvglNodeAccessibilityProvider(
     private val context: Context,
     private val host: View,
     private val mainHandler: Handler = Handler(Looper.getMainLooper()),
+    /* Injectable for tests; production reads the live engine. Queries never
+     * call it - only refresh()/detach() do, so no JNI happens while answering
+     * an accessibility request. */
+    private val screenIdProvider: () -> Int = { LvglEngine.instance.currentScreen() },
 ) : AccessibilityNodeProvider(), LvglUiObserver {
 
     private data class Entry(val virtualId: Int, val node: LvglNode)
@@ -370,7 +374,7 @@ internal class LvglNodeAccessibilityProvider(
      */
     private fun syncScreen() {
         val screenId = try {
-            LvglEngine.instance.currentScreen()
+            screenIdProvider()
         } catch (t: Throwable) {
             NO_SCREEN
         }

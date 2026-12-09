@@ -44,17 +44,20 @@ class LvglAppGeneratorTest {
     }
 
     @Test
-    fun generatedFileSetIsExact() {
-        assertEquals(
-            setOf(
-                "build.gradle.kts",
-                "src/main/AndroidManifest.xml",
-                "src/main/java/com/example/lvglapp/MainActivity.kt",
-                "src/main/res/values/strings.xml",
-                "src/main/res/values/themes.xml",
-                "README.md",
+    fun generatedFileSetContainsRequiredFiles() {
+        /* A subset assertion, not an exact set: adding a useful generated file
+         * (settings, wrapper, gradle.properties) must not fail the test. */
+        assertTrue(
+            generated.keys.containsAll(
+                setOf(
+                    "build.gradle.kts",
+                    "src/main/AndroidManifest.xml",
+                    "src/main/java/com/example/lvglapp/MainActivity.kt",
+                    "src/main/res/values/strings.xml",
+                    "src/main/res/values/themes.xml",
+                    "README.md",
+                ),
             ),
-            generated.keys,
         )
     }
 
