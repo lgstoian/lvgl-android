@@ -329,6 +329,10 @@ static uint32_t tick_get_cb(void) {
 
 extern Engine* g_activeEngine;   // defined just below
 
+/* Set in JNI_OnLoad. Declared before the render loop, which detaches the
+ * render thread from the JVM on exit. */
+static JavaVM* g_vm = nullptr;
+
 static void nav_to_hook(int screenId) {
     __android_log_print(ANDROID_LOG_INFO, "LVGLPort", "nav_to_hook id=%d engine=%p", screenId, (void*)g_activeEngine);
     if (!g_activeEngine) return;
@@ -554,16 +558,25 @@ static void lvgl_thread_func(Engine* engine) {
         const auto now = clock::now();
         if (deadline <= now) deadline = now + interval;
     }
+    /* A natively-created thread must detach from the JVM before it exits;
+     * otherwise ART keeps the Java thread peer alive and logs an error.
+     * Detaching when the thread never attached is a harmless JNI_EDETACHED. */
+    if (g_vm) g_vm->DetachCurrentThread();
     LOGI("LVGL thread stopped");
 }
 
 /* ---- Engine construction / teardown -------------------------------------- */
 
+/* LVGL is process-wide and is initialized once per process, but lv_deinit()
+ * in nativeDestroy resets LVGL's own global state. Keep this flag file-scope
+ * so nativeDestroy can clear it; a second engine after shutdown must call
+ * lv_init() again. */
+static bool s_lvInitialized = false;
+
 static bool init_display(Engine* engine) {
-    /* LVGL is process-wide: a genuine size change tears down the display but
-     * NOT the library. Calling lv_init() again logs "already initialized" and
-     * can leave stale global state (the black-surface race). */
-    static bool s_lvInitialized = false;
+    /* A genuine size change tears down the display but NOT the library:
+     * calling lv_init() while it is already initialized logs and can leave
+     * stale global state (the black-surface race). */
     if (!s_lvInitialized) {
         lv_init();
         lv_log_register_print_cb(lv_log_to_logcat);
@@ -672,7 +685,6 @@ using namespace lvgl_android;
 
 /* ---- JNI plumbing --------------------------------------------------------- */
 
-static JavaVM* g_vm = nullptr;
 /* Cached callbacks live in g_navCallback / g_uiCallback / g_launcherCallback
  * above; every access is guarded by g_jniMutex. */
 
@@ -790,6 +802,7 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDestroy(JNIEnv* /*env*/, jobject /
         g_launcherCallback.reset();
     }
     lv_deinit();
+    s_lvInitialized = false;
     delete engine;
     LOGI("Engine destroyed");
 }

@@ -586,10 +586,12 @@ void build_showcase_screen_impl(int /*dpi*/) {
     ALOGI("Showcase built: %d tiles", (int)g_show.tiles.size());
 }
 
-/* Called when the showcase screen is left so the frame callback no longer
- * dereferences objects freed by lv_obj_clean(). */
+/* Called when the showcase screen is left or rebuilt so neither the frame
+ * callback nor the window springs outlive the objects they point at. The
+ * windows register their member springs in the Engine, so clearing only the
+ * callback would leave dangling SpringValue* entries to be ticked. */
 void ui_reset_showcase() {
-    Engine::instance().clear_frame_callback();
+    Engine::instance().reset();
     g_show = {};
 }
 

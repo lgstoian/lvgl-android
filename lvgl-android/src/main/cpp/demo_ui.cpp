@@ -368,10 +368,13 @@ lv_obj_t* ui_make_column(lv_obj_t* parent, UiSpace gap) {
     return c;
 }
 
-/* Fixed-size cells in a wrapping grid; children are sized as they are added. */
+/* Fixed-size cells in a wrapping grid; children are sized as they are added.
+ * LVGL sends LV_EVENT_CHILD_CREATED to the parent and passes the new child as
+ * the event parameter. */
 static void grid_child_created(lv_event_t* e) {
-    lv_obj_t* child = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
-    lv_obj_t* grid  = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
+    lv_obj_t* child = static_cast<lv_obj_t*>(lv_event_get_param(e));
+    if (!child) return;
+    lv_obj_t* grid  = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
     intptr_t packed = reinterpret_cast<intptr_t>(lv_obj_get_user_data(grid));
     int w = static_cast<int>((packed >> 16) & 0xFFFF);
     int h = static_cast<int>(packed & 0xFFFF);
@@ -928,11 +931,26 @@ static void on_snackbar_action_clicked(lv_event_t* e) {
     if (s) lv_obj_delete(s);
 }
 
-static void snackbar_timeout(lv_timer_t* timer) {
-    lv_obj_t* s = static_cast<lv_obj_t*>(lv_timer_get_user_data(timer));
-    if (g_snackbar == s && s) lv_obj_delete(s);
-    if (g_snackbar_timer == timer) g_snackbar_timer = nullptr;
+/* The auto-dismiss timer must never outlive the object it deletes. Clearing
+ * the timer first means this handler does not delete the timer that is
+ * currently executing when the timeout path deletes the snackbar. */
+static void snackbar_on_deleted(lv_event_t* e) {
+    lv_obj_t* s = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    if (g_snackbar != s) return;
     g_snackbar = nullptr;
+    if (g_snackbar_timer) {
+        lv_timer_delete(g_snackbar_timer);
+        g_snackbar_timer = nullptr;
+    }
+}
+
+static void snackbar_timeout(lv_timer_t* timer) {
+    if (g_snackbar_timer == timer) g_snackbar_timer = nullptr;
+    lv_obj_t* s = static_cast<lv_obj_t*>(lv_timer_get_user_data(timer));
+    if (s && g_snackbar == s) {
+        g_snackbar = nullptr;
+        lv_obj_delete(s);
+    }
 }
 
 lv_obj_t* ui_make_snackbar(lv_obj_t* parent, const char* message, const char* action,
@@ -971,6 +989,7 @@ lv_obj_t* ui_make_snackbar(lv_obj_t* parent, const char* message, const char* ac
     lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
     ui_decorative(s);
     lv_obj_add_event_cb(s, on_stop_propagate, LV_EVENT_ALL, nullptr);
+    lv_obj_add_event_cb(s, snackbar_on_deleted, LV_EVENT_DELETE, nullptr);
 
     if (message && *message) {
         lv_obj_t* m = ui_make_label(s, message, 14, g_pal.card);
@@ -1372,7 +1391,11 @@ static std::string g_di_manufacturer, g_di_model, g_di_soc, g_di_memory,
                    g_di_storage, g_di_display, g_di_android, g_di_cameras,
                    g_di_sensors, g_di_modem, g_di_network, g_di_battery_tech,
                    g_di_audio, g_di_usb, g_di_bluetooth;
-static UiDeviceInfo g_di = {};
+/* Never null: screens index these strings (di.model[0], ...) before the host
+ * has pushed any device info, e.g. a plain LvglSurfaceView interop host. */
+static UiDeviceInfo g_di = {
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""
+};
 
 void ui_set_device_info(const UiDeviceInfo& info) {
     g_di_manufacturer  = info.manufacturer  ? info.manufacturer  : "";
@@ -2635,8 +2658,14 @@ static bool g_lint_enabled = true;
 void ui_layout_lint_set_enabled(bool enabled) { g_lint_enabled = enabled; }
 bool ui_layout_lint_enabled() { return g_lint_enabled; }
 
+/* The lint timer holds no object pointer: the screen can be deleted by a
+ * display rebuild between scheduling and firing. It always lints the screen
+ * that is active when it runs, and launch_screen cancels any pending one. */
+static lv_timer_t* g_lint_timer = nullptr;
+
 static void lint_after_layout(lv_timer_t* timer) {
-    auto* root = static_cast<lv_obj_t*>(lv_timer_get_user_data(timer));
+    if (g_lint_timer == timer) g_lint_timer = nullptr;
+    lv_obj_t* root = lv_screen_active();
     if (root) ui_layout_report(root);
 }
 
@@ -2669,11 +2698,11 @@ void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
         screen_id = SCREEN_HOME;   /* never show a blank screen */
     }
 
-    /* Leaving the showcase must release its frame callback + animated state,
-     * otherwise showcase_tick dereferences objects freed by lv_obj_clean(). */
-    if (screen_id != SCREEN_SHOWCASE) {
-        ui_reset_showcase();
-    }
+    /* Rebuilding any screen, including the showcase itself, destroys the
+     * previous showcase's windows (lv_obj_clean below), and their springs are
+     * registered in the animation Engine. Always release that state first;
+     * otherwise the next Engine::tick writes into freed memory. */
+    ui_reset_showcase();
 
     /* A snackbar's auto-dismiss timer outlives the object when the showcase or
      * an app screen bypasses make_screen(). Tear it down here, at the single
@@ -2728,12 +2757,15 @@ void launch_screen(int screen_id, int dpi, const UiTheme& theme) {
     }
 
     /* Lint after the first refresh so every object has real coordinates. The
-     * screen object itself is stable across builds; its children are walked
-     * live, so a fast screen switch simply lints the newer tree. */
+     * callback re-reads the active screen: a display rebuild deletes the
+     * screen that existed when the timer was scheduled. */
+    if (g_lint_timer) {
+        lv_timer_delete(g_lint_timer);
+        g_lint_timer = nullptr;
+    }
     if (g_lint_enabled) {
-        lv_timer_t* lint_timer = lv_timer_create(lint_after_layout, 500,
-                                                 lv_screen_active());
-        lv_timer_set_repeat_count(lint_timer, 1);
+        g_lint_timer = lv_timer_create(lint_after_layout, 500, nullptr);
+        lv_timer_set_repeat_count(g_lint_timer, 1);
     }
 
     lv_obj_invalidate(lv_screen_active());

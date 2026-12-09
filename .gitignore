@@ -6,6 +6,7 @@
 /build-logic/build/
 /template/build/
 /template/app/build/
+/native-tests/build*/
 .gradle/
 .kotlin/
 .idea/
@@ -15,6 +16,12 @@ local.properties
 *.apk
 *.aab
 *.hprof
+
+# Secrets and release workflow outputs
+*.keystore
+*.jks
+release-artifacts/
+screenshots/dynamic-release/
 
 # OS
 .DS_Store

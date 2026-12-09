@@ -1,0 +1,373 @@
+/*
+ * Copyright (c) 2026 LVGL Android Framework Contributors
+ * SPDX-License-Identifier: MIT
+ *
+ * Host-side native tests for the LVGL Android Framework.
+ *
+ * The Android-only layer (JNI bridge, ANativeWindow, SurfaceView) is stubbed,
+ * but the UI kit, screen builders, window and animation engine are the real
+ * production sources rendered by real LVGL with the production lv_conf.h.
+ *
+ * Under AddressSanitizer (Linux CI, -DNATIVE_TESTS_ASAN=ON) these tests also
+ * catch use-after-free, double free and leaks in screen construction and
+ * teardown - the class of bug the Kotlin guard tests cannot see.
+ */
+#include "demo_ui.h"
+#include "lvgl_anim.h"
+#include "lvgl_window.h"
+#include "tracked_alloc.h"
+#include "lvgl/lvgl.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+using namespace lvgl_android;
+
+static int g_failures = 0;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+            ++g_failures;                                                    \
+        }                                                                    \
+    } while (0)
+
+/* ---- Test harness -------------------------------------------------------- */
+
+static uint32_t g_tick = 0;
+
+static uint32_t tick_cb() { return g_tick; }
+
+static void flush_cb(lv_display_t* disp, const lv_area_t* /*area*/, uint8_t* /*px_map*/) {
+    lv_display_flush_ready(disp);
+}
+
+static constexpr int kWidth = 1080;
+static constexpr int kHeight = 2340;
+static constexpr int kDpi = 440;
+static uint8_t g_draw_buf[kWidth * 20 * 4];
+
+static void setup_display() {
+    lv_init();
+    lv_tick_set_cb(tick_cb);
+    lv_display_t* disp = lv_display_create(kWidth, kHeight);
+    lv_display_set_buffers(disp, g_draw_buf, nullptr, sizeof(g_draw_buf),
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(disp, flush_cb);
+    lv_display_set_dpi(disp, kDpi);
+}
+
+/* Advance the fake clock and let every due LVGL timer run. */
+static void pump(int ms) {
+    g_tick += static_cast<uint32_t>(ms);
+    for (int i = 0; i < 4; ++i) lv_timer_handler();
+}
+
+static void build_home() {
+    UiTheme theme{};
+    launch_screen(0, kDpi, theme);
+    pump(120);
+}
+
+/* ---- Tree integrity ------------------------------------------------------- */
+
+/* Walks the LVGL tree and reports children that are no longer live
+ * allocations. With the tracking allocator this catches a dangling child
+ * pointer before it is dereferenced. */
+static int check_tree(lv_obj_t* obj, int depth = 0) {
+    if (!lvgl_test_is_live(obj)) {
+        std::fprintf(stderr, "STALE lv_obj %p at depth %d\n",
+                     static_cast<void*>(obj), depth);
+        return 1;
+    }
+    int bad = 0;
+    const uint32_t count = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_t* child = lv_obj_get_child(obj, i);
+        if (!child) continue;
+        if (!lvgl_test_is_live(child)) {
+            std::fprintf(stderr, "STALE child %p of parent %p index %u\n",
+                         static_cast<void*>(child), static_cast<void*>(obj), i);
+            ++bad;
+            continue;
+        }
+        bad += check_tree(child, depth + 1);
+    }
+    return bad;
+}
+
+/* ---- Injected pointer input ----------------------------------------------- */
+
+static lv_point_t g_input_point = {0, 0};
+static lv_indev_state_t g_input_state = LV_INDEV_STATE_RELEASED;
+static lv_indev_t* g_indev = nullptr;
+
+static void input_read_cb(lv_indev_t* /*indev*/, lv_indev_data_t* data) {
+    data->point = g_input_point;
+    data->state = g_input_state;
+}
+
+static void make_input() {
+    if (g_indev) return;
+    g_indev = lv_indev_create();
+    lv_indev_set_type(g_indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(g_indev, input_read_cb);
+}
+
+static void tap(lv_obj_t* target) {
+    lv_area_t coords;
+    lv_obj_get_coords(target, &coords);
+    g_input_point.x = (coords.x1 + coords.x2) / 2;
+    g_input_point.y = (coords.y1 + coords.y2) / 2;
+    g_input_state = LV_INDEV_STATE_PRESSED;
+    pump(50);
+    g_input_state = LV_INDEV_STATE_RELEASED;
+    pump(50);
+}
+
+/* First wide (48%) panel - the showcase tile containers. */
+static lv_obj_t* find_tile(lv_obj_t* root) {
+    const uint32_t count = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_t* child = lv_obj_get_child(root, i);
+        if (!child) continue;
+        lv_obj_t* parent = lv_obj_get_parent(child);
+        const int parent_w = parent ? lv_obj_get_width(parent) : 0;
+        if (parent_w > 0 && lv_obj_get_height(child) > 150 &&
+            lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE)) {
+            const int ratio = lv_obj_get_width(child) * 100 / parent_w;
+            if (ratio >= 40 && ratio <= 50) return child;
+        }
+        if (lv_obj_t* found = find_tile(child)) return found;
+    }
+    return nullptr;
+}
+
+/* Temporary diagnostic: every object with its geometry and clickability. */
+static void dump_tree(lv_obj_t* root, int depth = 0) {
+    const uint32_t count = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_t* child = lv_obj_get_child(root, i);
+        if (!child) continue;
+        const int cw = lv_obj_get_width(child);
+        const int ch = lv_obj_get_height(child);
+        const int pw = lv_obj_get_width(root);
+        std::fprintf(stderr, "%*s#%u %p %dx%d ratio=%d clickable=%d\n", depth * 2, "",
+                     i, static_cast<void*>(child), cw, ch,
+                     pw > 0 ? cw * 100 / pw : -1,
+                     lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE) ? 1 : 0);
+        if (depth < 3) dump_tree(child, depth + 1);
+    }
+}
+
+/* ---- Tests --------------------------------------------------------------- */
+
+/*
+ * Regression for the snackbar use-after-free: tapping the action deletes the
+ * snackbar, and its one-shot auto-dismiss timer must die with it. Before the
+ * fix, the timer fired 4 s later and deleted the freed object.
+ */
+static void test_snackbar_action_leaves_no_timer() {
+    build_home();
+    lv_obj_t* parent = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(parent, kWidth, kHeight - 120);
+    lv_obj_update_layout(parent);
+
+    lv_obj_t* snackbar = ui_make_snackbar(parent, "Saved", "Undo", nullptr, nullptr);
+    CHECK(snackbar != nullptr);
+
+    lv_obj_t* action = nullptr;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(snackbar); ++i) {
+        lv_obj_t* child = lv_obj_get_child(snackbar, i);
+        if (lv_obj_get_user_data(child) ==
+            reinterpret_cast<void*>(static_cast<intptr_t>(1))) {
+            action = child;
+        }
+    }
+    CHECK(action != nullptr);
+    if (action) lv_obj_send_event(action, LV_EVENT_CLICKED, nullptr);
+
+    /* Would run the stale timer before the fix. */
+    pump(5000);
+
+    lv_obj_delete(parent);
+    pump(1000);
+}
+
+/*
+ * Regression for grid_child_created: LVGL sends LV_EVENT_CHILD_CREATED to the
+ * parent and passes the child as the event parameter. The handler used to
+ * resize the grid itself and never the child.
+ */
+static void test_grid_sizes_children_not_itself() {
+    build_home();
+    lv_obj_t* parent = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(parent, 400, 400);
+    lv_obj_update_layout(parent);
+
+    lv_obj_t* grid = ui_make_grid(parent, 2, UI_SPACE_SM, 80, 60);
+    lv_obj_update_layout(grid);
+    const int grid_w = lv_obj_get_width(grid);
+
+    lv_obj_t* child = lv_obj_create(grid);
+    lv_obj_update_layout(grid);
+
+    CHECK(lv_obj_get_width(child) == ui_dpx(80, kDpi));
+    CHECK(lv_obj_get_height(child) == ui_dpx(60, kDpi));
+    /* The grid's width is set by its parent; only its height is content-sized. */
+    CHECK(lv_obj_get_width(grid) == grid_w);
+
+    lv_obj_delete(parent);
+    pump(100);
+}
+
+/*
+ * Smoke test: every built-in screen builds, runs its timers (including the
+ * 500 ms layout-lint timer), and is torn down by the next screen. Repeated
+ * twice so a stale pointer from the previous build would surface.
+ */
+static void test_every_screen_builds_and_rebuilds() {
+    UiTheme theme{};
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int id = 0; id < SCREEN_COUNT; ++id) {
+            launch_screen(id, kDpi, theme);
+            pump(700);
+            lv_obj_update_layout(lv_screen_active());
+            pump(100);
+        }
+    }
+}
+
+/*
+ * The layout lint must return a well-formed report and find no issues on the
+ * dashboard, which is the screen CI also asserts on a device.
+ */
+static void test_layout_report_is_well_formed() {
+    build_home();
+    lv_obj_update_layout(lv_screen_active());
+
+    UiLayoutIssue issues[32];
+    const int count = ui_layout_check(lv_screen_active(), issues, 32);
+    for (int i = 0; i < count && i < 32; ++i) {
+        std::fprintf(stderr, "layout issue type=%d %s (parent=%s child=%s)\n",
+                     issues[i].type,
+                     issues[i].what ? issues[i].what : "?",
+                     issues[i].parent_class ? issues[i].parent_class : "?",
+                     issues[i].child_class ? issues[i].child_class : "?");
+    }
+    CHECK(count == 0);
+
+    char buf[2048];
+    ui_layout_report_json(lv_screen_active(), buf, sizeof(buf));
+    CHECK(std::strncmp(buf, "{\"issues\":[", 11) == 0);
+    const size_t len = std::strlen(buf);
+    CHECK(len >= 2 && buf[len - 2] == ']' && buf[len - 1] == '}');
+}
+
+/*
+ * Mirrors the dynamic walk's showcase sequence: open a tile window, animate it,
+ * rebuild the showcase while it is open, leave, and repeat. The tracked
+ * allocator turns any dangling LVGL object into a deterministic failure.
+ */
+static void test_showcase_window_rebuild_stress() {
+    UiTheme theme{};
+    launch_screen(SCREEN_SHOWCASE, kDpi, theme);
+    pump(200);
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    lv_obj_t* tile = find_tile(lv_screen_active());
+    CHECK(tile != nullptr);
+    if (!tile) { dump_tree(lv_screen_active()); return; }
+
+    tap(tile);   /* creates and opens the window */
+    for (int i = 0; i < 40; ++i) {
+        pump(16);
+        lvgl_anim::Engine::instance().tick(0.016f);
+    }
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    /* Re-entering the showcase rebuilds the screen while the window is open. */
+    launch_screen(SCREEN_SHOWCASE, kDpi, theme);
+    pump(700);
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    /* Leaving it must release the window and its springs. */
+    launch_screen(SCREEN_HOME, kDpi, theme);
+    pump(700);
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    /* Same again, leaving the showcase while the window is still animating. */
+    launch_screen(SCREEN_SHOWCASE, kDpi, theme);
+    pump(200);
+    lv_obj_t* tile2 = find_tile(lv_screen_active());
+    if (tile2) tap(tile2);
+    for (int i = 0; i < 20; ++i) {
+        pump(16);
+        lvgl_anim::Engine::instance().tick(0.016f);
+    }
+    launch_screen(SCREEN_HOME, kDpi, theme);
+    pump(700);
+    CHECK(check_tree(lv_screen_active()) == 0);
+}
+
+/*
+ * A surface size change deletes and recreates the display, which deletes the
+ * screen the lint timer was scheduled for. The timer must not hold that
+ * pointer: it re-reads the active screen when it fires.
+ */
+static void test_lint_timer_survives_display_rebuild() {
+    UiTheme theme{};
+    launch_screen(SCREEN_HOME, kDpi, theme);
+    pump(50);   /* the 500 ms lint timer is still pending */
+
+    lv_display_t* old = lv_display_get_default();
+    lv_display_delete(old);
+
+    lv_display_t* disp = lv_display_create(kWidth, kHeight);
+    lv_display_set_buffers(disp, g_draw_buf, nullptr, sizeof(g_draw_buf),
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(disp, flush_cb);
+    lv_display_set_dpi(disp, kDpi);
+
+    pump(600);   /* before the fix this walked the deleted screen */
+}
+
+int main() {
+    setup_display();
+    make_input();
+
+    const struct { const char* name; void (*fn)(); } tests[] = {
+        { "snackbar_action_leaves_no_timer", test_snackbar_action_leaves_no_timer },
+        { "grid_sizes_children_not_itself", test_grid_sizes_children_not_itself },
+        { "every_screen_builds_and_rebuilds", test_every_screen_builds_and_rebuilds },
+        { "layout_report_is_well_formed", test_layout_report_is_well_formed },
+        { "showcase_window_rebuild_stress", test_showcase_window_rebuild_stress },
+        { "lint_timer_survives_display_rebuild", test_lint_timer_survives_display_rebuild },
+    };
+    for (const auto& test : tests) {
+        std::fprintf(stderr, "RUN %s\n", test.name);
+        std::fflush(stderr);
+        test.fn();
+    }
+
+    if (g_indev) {
+        lv_indev_delete(g_indev);
+        g_indev = nullptr;
+    }
+    lv_deinit();
+
+    if (lvgl_test_live_count() != 0) {
+        std::fprintf(stderr, "LEAK: %zu LVGL allocation(s) still live after lv_deinit\n",
+                     lvgl_test_live_count());
+        ++g_failures;
+    }
+
+    if (g_failures == 0) {
+        std::printf("native tests: OK\n");
+        return 0;
+    }
+    std::printf("native tests: %d failure(s)\n", g_failures);
+    return 1;
+}
