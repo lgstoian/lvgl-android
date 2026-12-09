@@ -90,11 +90,10 @@ class DisplayMetricsManager(private val context: Context) {
      * @param newConfig the configuration Android delivered with the change.
      */
     fun onConfigurationChanged(newConfig: Configuration) {
-        /* Refresh the cached metrics and notify listeners: the activity routes
-         * config changes here instead of recreating. applicationContext is only
-         * valid once the activity is attached, so resolve it lazily here. */
-        val ctx = context.applicationContext ?: context
-        update(ctx)
+        /* Use the activity context: application resources carry the global
+         * configuration, not this window's override (multiwindow). newConfig is
+         * kept for API compatibility; the resources already reflect it. */
+        update(context)
         notifyListeners()
     }
 

@@ -41,12 +41,19 @@ object LvglPerformanceMonitor {
     private var running = false
     private var startTime = 0L
 
-    /** Starts a new measurement window and resets the cumulative frame count. */
+    /** Starts a new measurement window and resets the frame counter and statistics. */
     fun start() {
         running = true
         startTime = SystemClock.elapsedRealtime()
         lastFpsTime = startTime
+        lastFrameTime = SystemClock.elapsedRealtimeNanos()
         frameCount.set(0)
+        windowFrameCount = 0L
+        lastFps = 0
+        frameTimeSum = 0L
+        frameTimeCount = 0
+        minFrameTime = Long.MAX_VALUE
+        maxFrameTime = 0L
         Log.i(TAG, "Performance monitor started")
     }
 

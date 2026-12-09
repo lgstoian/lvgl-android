@@ -26,7 +26,7 @@ internal object LvglJson {
                 '\r' -> sb.append("\\r")
                 '\t' -> sb.append("\\t")
                 '\b' -> sb.append("\\b")
-                '' -> sb.append("\\f")
+                '\u000C' -> sb.append("\\f")
                 else -> if (ch < ' ') {
                     sb.append("\\u").append("%04x".format(ch.code))
                 } else {

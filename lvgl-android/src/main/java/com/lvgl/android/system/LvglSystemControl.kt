@@ -75,15 +75,16 @@ object LvglSystemControl {
     }
 
     /**
-     * True while the device is charging.
+     * True while the device is on power.
      *
      * @param context used to resolve the [BatteryManager].
-     * @return `true` when the reported status is
-     *   [BatteryManager.BATTERY_STATUS_CHARGING].
+     * @return `true` when the reported status is charging or full (a full
+     *   battery that is still plugged in reports [BatteryManager.BATTERY_STATUS_FULL]).
      */
     fun isCharging(context: Context): Boolean {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
-        return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) ==
-            BatteryManager.BATTERY_STATUS_CHARGING
+        val status = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+        return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
     }
 }

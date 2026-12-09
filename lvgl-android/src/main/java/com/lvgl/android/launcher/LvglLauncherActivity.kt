@@ -87,8 +87,13 @@ abstract class LvglLauncherActivity : LvglActivity() {
                         onAllAppsChanged()
                     }
                     Intent.ACTION_PACKAGE_REMOVED -> {
-                        onPackageRemoved(packageName)
-                        onAllAppsChanged()
+                        /* An update sends REMOVED (with EXTRA_REPLACING) followed
+                         * by ADDED; reporting a removal for a still-installed
+                         * app would be wrong. */
+                        if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                            onPackageRemoved(packageName)
+                            onAllAppsChanged()
+                        }
                     }
                     Intent.ACTION_PACKAGE_CHANGED -> {
                         onPackageChanged(packageName)

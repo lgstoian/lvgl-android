@@ -411,7 +411,7 @@ class LvglEngine private constructor() {
     private external fun nativeSetStatusText(handle: Long, text: String)
     private external fun nativeIsDisplayReady(handle: Long): Boolean
     private external fun nativeGetScreen(handle: Long): Int
-    private external fun nativeCaptureFrame(handle: Long): IntArray
+    private external fun nativeCaptureFrame(handle: Long): IntArray?
     private external fun nativeGetLastError(handle: Long): String?
     private external fun nativeDumpLayoutReport(handle: Long): String
     private external fun nativeRegisterScreen(

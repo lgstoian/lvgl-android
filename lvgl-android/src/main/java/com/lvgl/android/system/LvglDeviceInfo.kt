@@ -495,7 +495,7 @@ object LvglDeviceInfo {
         val h = hardware.lowercase(Locale.US)
         val digits = Regex("\\d{3,4}").find(h)?.value
         return when {
-            h.isEmpty() -> ""
+            h.isEmpty() -> "Unknown"
             h.contains("sm8750") -> "Snapdragon 8 Elite"
             h.contains("sm8650") -> "Snapdragon 8 Gen 3"
             h.contains("sm8550") -> "Snapdragon 8 Gen 2"

@@ -69,7 +69,10 @@ class LvglAccessibilityManager(private val context: Context) {
 
     /** Unregisters a previously added [listener]; safe if it was never added. */
     fun removeListener(listener: OnAccessibilityChangedListener) {
-        listeners.remove(listener)
+        /* Only a listener that was actually registered may release the system
+         * listener: otherwise removing an unknown one would unregister it
+         * while other listeners remain. */
+        if (!listeners.remove(listener)) return
         if (systemListenerCount > 0) systemListenerCount--
         if (systemListenerCount <= 0) {
             systemListener?.let { manager.removeAccessibilityStateChangeListener(it) }

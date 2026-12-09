@@ -48,7 +48,8 @@ class LvglDeviceInfoTest {
     @Test
     fun fallsBackToReadableHardwareId() {
         assertEquals("Unknown888", LvglDeviceInfo.socMarketingName("unknown888"))
-        assertEquals("", LvglDeviceInfo.socMarketingName(""))
+        /* Never empty: the dashboard reads model[0]. */
+        assertEquals("Unknown", LvglDeviceInfo.socMarketingName(""))
     }
 
     @Test
