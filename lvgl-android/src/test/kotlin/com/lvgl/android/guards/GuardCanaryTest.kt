@@ -553,9 +553,9 @@ class GuardCanaryTest {
     }
 
     @Test
-    fun hardRuleScannerCatchesViolationInNonActivityFile() {
+    fun hardRuleScannerCatchesViolationInLvglActivitySubclass() {
         val source = """
-            object Helper {
+            class Helper : LvglActivity() {
                 fun show() {
                     setContentView(root)
                     setStatus("Welcome to the demo")
@@ -564,12 +564,43 @@ class GuardCanaryTest {
         """.trimIndent()
         val hits = GuardRules.detectHardRuleViolations(listOf("Helper.kt" to source))
         assertTrue(
-            "Canary failed: setContentView in a non-Activity file must be caught",
+            "Canary failed: setContentView in a LvglActivity subclass must be caught",
             hits.any { "setContentView" in it.reason },
         )
         assertTrue(
             "Canary failed: a user-visible literal in a non-Activity file must be caught",
             hits.any { "strings.xml" in it.reason },
+        )
+    }
+
+    @Test
+    fun hardRuleScannerAllowsSetContentViewInPlainActivity() {
+        val source = """
+            class PlainActivity : Activity() {
+                fun show() { setContentView(R.layout.main) }
+            }
+        """.trimIndent()
+        val hits = GuardRules.detectHardRuleViolations(listOf("PlainActivity.kt" to source))
+        assertTrue(
+            "Canary failed: a plain Android activity may call setContentView",
+            hits.none { "setContentView" in it.reason },
+        )
+    }
+
+    @Test
+    fun hardRuleScannerAllowsSetContentViewInTheBaseClass() {
+        val source = """
+            open class LvglActivity : AppCompatActivity() {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+                    setContentView(rootLayout)
+                }
+            }
+        """.trimIndent()
+        val hits = GuardRules.detectHardRuleViolations(listOf("LvglActivity.kt" to source))
+        assertTrue(
+            "Canary failed: the base class owns the surface and may call setContentView",
+            hits.none { "setContentView" in it.reason },
         )
     }
 

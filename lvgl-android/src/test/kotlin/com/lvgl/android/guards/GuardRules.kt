@@ -69,9 +69,12 @@ object GuardRules {
     /**
      * Detect `setContentView(` calls in a LvglActivity subclass. Comments are
      * stripped first so a mention in a doc comment is not a false positive.
+     * `LvglActivity` itself owns the surface and calls it once, so only files
+     * that declare a subclass (directly or via another Lvgl*Activity) count.
      */
     fun detectSetContentView(fileName: String, content: String): List<Violation> {
         val stripped = SourceComments.stripComments(content)
+        if (!LVGL_ACTIVITY_SUBCLASS.containsMatchIn(stripped)) return emptyList()
         val out = mutableListOf<Violation>()
         stripped.lines().forEachIndexed { idx, line ->
             if (SET_CONTENT_VIEW.containsMatchIn(line)) {
@@ -1035,6 +1038,9 @@ object GuardRules {
     private val UI_EVENT_LISTENER = Regex("""cb->event\b""")
 
     private val SET_CONTENT_VIEW = Regex("""\bsetContentView\s*\(""")
+
+    /** Declares a subclass of LvglActivity (or of another Lvgl*Activity). */
+    private val LVGL_ACTIVITY_SUBCLASS = Regex(""":\s*Lvgl\w*Activity\s*\(""")
     private val STRING_LITERAL = Regex(""""([^"]*?)"""")
     private val ANNOTATION_ARGUMENT = Regex("""@\w+\s*\([^()]*$""")
     private val IGNORED_LINE = Regex(

@@ -47,23 +47,33 @@ class HardRuleGuardTest {
             ?: File("..").absoluteFile
 
     private val appSrc = File(repoRoot, "app/src/main/java")
+    private val librarySrc = File(repoRoot, "lvgl-android/src/main/java")
 
-    private fun kotlinSources(): List<File> =
-        appSrc.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun kotlinSources(root: File): List<File> =
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+    /** App sources: the hardcoded-string rule is enforced here. */
+    private fun appSources(): List<File> = kotlinSources(appSrc)
+
+    /** App + library sources: the setContentView rule covers LvglActivity
+     *  subclasses wherever they live. */
+    private fun activitySources(): List<File> =
+        kotlinSources(appSrc) + kotlinSources(librarySrc)
 
     @Test
     fun guardTestCanSeeAppSources() {
         assertTrue(
-            "Guard test cannot locate app sources (looked for app/src/main/java under $repoRoot)",
-            appSrc.isDirectory
+            "Guard test cannot locate sources (looked under $repoRoot)",
+            appSrc.isDirectory && librarySrc.isDirectory
         )
-        assertTrue("No .kt files found under $appSrc", kotlinSources().isNotEmpty())
+        assertTrue("No .kt files found under $appSrc", appSources().isNotEmpty())
+        assertTrue("No .kt files found under $librarySrc", kotlinSources(librarySrc).isNotEmpty())
     }
 
     @Test
     fun noSetContentViewInLvglActivitySubclasses() {
-        val found = kotlinSources()
-        assertTrue("No .kt files found under $appSrc", found.isNotEmpty())
+        val found = activitySources()
+        assertTrue("No .kt files found", found.isNotEmpty())
 
         val violations = GuardRules.detectHardRuleViolations(found.map { it.name to it.readText() })
             .filter { "setContentView" in it.reason }
@@ -103,7 +113,7 @@ class HardRuleGuardTest {
     fun noHardcodedUserStringsInAppSources() {
         // User-visible text must come from resources, not string literals in
         // any app Kotlin file (except log tags, class refs, LVGL API keys).
-        val kotlinFiles = kotlinSources()
+        val kotlinFiles = appSources()
         assertTrue("No .kt files found under $appSrc", kotlinFiles.isNotEmpty())
 
         val violations = GuardRules.detectHardRuleViolations(kotlinFiles.map { it.name to it.readText() })
