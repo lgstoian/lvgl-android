@@ -23,11 +23,15 @@ open class LvglAppExtension(objects: ObjectFactory) {
     /** Directory the module is created in. Defaults to the project directory. */
     val rootDir: DirectoryProperty = objects.directoryProperty()
 
+    /** Replace files that already exist. Defaults to false (fail instead). */
+    val overwrite: Property<Boolean> = objects.property(Boolean::class.java)
+
     val moduleName: Property<String> = objects.property(String::class.java)
     val packageName: Property<String> = objects.property(String::class.java)
     val appName: Property<String> = objects.property(String::class.java)
 
     init {
+        overwrite.convention(false)
         moduleName.convention(LvglAppGenerator.DEFAULT_MODULE_NAME)
         packageName.convention(LvglAppGenerator.DEFAULT_PACKAGE_NAME)
         appName.convention(LvglAppGenerator.DEFAULT_APP_NAME)
@@ -49,6 +53,9 @@ abstract class CreateLvglAppTask : DefaultTask() {
     @get:Input
     abstract val appName: Property<String>
 
+    @get:Input
+    abstract val overwrite: Property<Boolean>
+
     @TaskAction
     fun generate() {
         val params = LvglAppGenerator.Params(
@@ -58,7 +65,15 @@ abstract class CreateLvglAppTask : DefaultTask() {
             appName = appName.get(),
         )
         require(params.moduleName.isNotBlank()) { "lvglApp.moduleName must not be blank" }
-        require(params.packageName.isNotBlank()) { "lvglApp.packageName must not be blank" }
+        LvglAppGenerator.validatePackageName(params.packageName)
+
+        val conflicts = LvglAppGenerator.conflictingFiles(params)
+        if (conflicts.isNotEmpty() && !overwrite.get()) {
+            throw org.gradle.api.GradleException(
+                "Refusing to overwrite existing files (set lvglApp.overwrite = true): " +
+                    conflicts.joinToString(", ") { it.path },
+            )
+        }
 
         val moduleDir = LvglAppGenerator.moduleDir(params)
         LvglAppGenerator.files(params).forEach { (path, content) ->
@@ -90,6 +105,7 @@ class LvglAppPlugin : Plugin<Project> {
                     task.moduleName.set(extension.moduleName)
                     task.packageName.set(extension.packageName)
                     task.appName.set(extension.appName)
+                    task.overwrite.set(extension.overwrite)
                 }
             },
         )

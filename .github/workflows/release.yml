@@ -72,7 +72,26 @@ jobs:
         cp app/build/outputs/apk/release/*.apk release-artifacts/
         cp app/build/outputs/bundle/release/*.aab release-artifacts/
         test -s release-artifacts/app-universal-release.apk || { echo "Missing universal release APK"; exit 1; }
+        test -s release-artifacts/app-release.aab || { echo "Missing release AAB"; exit 1; }
         ls -l release-artifacts/
+
+    - name: Verify release signing certificate
+      # A debug-signed artifact installs fine, so the smoke test cannot catch a
+      # signing fallback. Reject the debug certificate explicitly.
+      run: |
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+        test -n "$APKSIGNER" || { echo "apksigner not found in the SDK"; exit 1; }
+        "$APKSIGNER" verify --print-certs release-artifacts/app-universal-release.apk | tee certs.txt
+        if grep -qi "Android Debug" certs.txt; then
+          echo "Release APK is debug-signed; refusing to publish."
+          exit 1
+        fi
+
+    - name: Enforce release size budget
+      run: pwsh ./tools/size-report.ps1
+
+    - name: Release lint
+      run: ./gradlew lintVitalRelease --no-daemon --stacktrace
 
     - name: Upload universal APK for fallback smoke
       uses: actions/upload-artifact@v4
@@ -109,15 +128,23 @@ jobs:
     - name: Generate checksums
       run: |
         cd release-artifacts
-        sha256sum * > SHA256SUMS.txt
+        # Hash only published artifacts: a pre-existing SHA256SUMS.txt must not
+        # hash itself on a re-run.
+        sha256sum *.apk *.aab > SHA256SUMS.txt
         cat SHA256SUMS.txt
 
     - name: Extract release notes
       run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+        PROP_VERSION=$(grep -E '^lvgl\.versionName=' gradle.properties | cut -d= -f2)
+        if [ "$VERSION" != "$PROP_VERSION" ]; then
+          echo "Tag $GITHUB_REF_NAME does not match lvgl.versionName=$PROP_VERSION"
+          exit 1
+        fi
         mkdir -p release-artifacts
-        # The 1.3.0 section of the changelog, without the heading.
-        awk '/^## \[1\.3\.0\]/{flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md \
+        awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md \
           | sed 's/^### //' > release-artifacts/RELEASE_NOTES.md
+        test -s release-artifacts/RELEASE_NOTES.md || { echo "Empty release notes for $VERSION"; exit 1; }
         head -20 release-artifacts/RELEASE_NOTES.md
 
     - name: Create Release

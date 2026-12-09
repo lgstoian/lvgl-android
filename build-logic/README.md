@@ -50,6 +50,12 @@ The task writes the module below `<rootDir>/<moduleName>`:
 Defaults: `rootDir` is the project directory, `moduleName = "app"`,
 `packageName = "com.example.lvglapp"`, `appName = "LVGL App"`.
 
+The task refuses to overwrite existing files by default; set
+`lvglApp { overwrite = true }` to replace a previously generated module. The
+package name must be dot-separated Java identifiers (`com..example` is
+rejected), because it is used verbatim as the namespace, application id and
+`package` declaration.
+
 `androidx.appcompat:appcompat` is added next to the framework dependency because
 `LvglActivity` extends `AppCompatActivity`, so appcompat has to be on the
 generated module's compile classpath.

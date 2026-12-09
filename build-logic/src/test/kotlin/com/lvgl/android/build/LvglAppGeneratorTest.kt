@@ -89,9 +89,12 @@ class LvglAppGeneratorTest {
     fun buildFileDeclaresLibraryDependency() {
         val build = generated.getValue("build.gradle.kts")
 
-        assertTrue(build.contains("implementation(\"com.lvgl.android:lvgl-android:1.0.0\")"))
-        assertTrue(build.contains("id(\"com.android.application\") version \"8.2.0\""))
-        assertTrue(build.contains("id(\"org.jetbrains.kotlin.android\") version \"1.9.22\""))
+        assertTrue(build.contains("implementation(\"com.lvgl.android:lvgl-android:${LvglAppGenerator.FRAMEWORK_VERSION}\")"))
+        /* No plugin versions: the module is generated into an existing build
+         * that declares AGP/Kotlin in its root plugins block. */
+        assertTrue(build.contains("id(\"com.android.application\")"))
+        assertTrue(build.contains("id(\"org.jetbrains.kotlin.android\")"))
+        assertFalse(build.contains("version \""))
         assertTrue(build.contains("namespace = \"com.example.lvglapp\""))
         assertTrue(build.contains("compileSdk = 36"))
         assertTrue(build.contains("minSdk = 24"))
@@ -99,6 +102,49 @@ class LvglAppGeneratorTest {
         assertTrue(build.contains("versionCode = 1"))
         assertTrue(build.contains("versionName = \"1.0.0\""))
         assertTrue(build.contains("JavaVersion.VERSION_17"))
+    }
+
+    /**
+     * Guard: the generator's framework version must match the one real source
+     * of truth, or a scaffolded app resolves an artifact that was never
+     * released. `build-logic` is an included build one directory below the root.
+     */
+    @Test
+    fun frameworkVersionMatchesGradleProperties() {
+        val props = File("..", "gradle.properties").readText()
+        val version = Regex("""(?m)^lvgl\.versionName=(.+)$""")
+            .find(props)?.groupValues?.get(1)?.trim()
+        assertEquals(LvglAppGenerator.FRAMEWORK_VERSION, version)
+    }
+
+    @Test
+    fun packageNameIsValidated() {
+        assertEquals("org.acme.game", LvglAppGenerator.validatePackageName("org.acme.game"))
+        listOf("com..example", ".com.example", "com.example.", "com.1example", "com example").forEach { bad ->
+            try {
+                LvglAppGenerator.validatePackageName(bad)
+                throw AssertionError("expected '$bad' to be rejected")
+            } catch (expected: IllegalArgumentException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun conflictingFilesReportsExistingTargets() {
+        val dir = kotlin.io.path.createTempDirectory("lvgl-gen").toFile()
+        try {
+            val params = LvglAppGenerator.Params(rootDir = dir, moduleName = "demo")
+            assertTrue(LvglAppGenerator.conflictingFiles(params).isEmpty())
+
+            val target = File(LvglAppGenerator.moduleDir(params), "build.gradle.kts")
+            target.parentFile.mkdirs()
+            target.writeText("existing")
+
+            assertEquals(listOf(target), LvglAppGenerator.conflictingFiles(params))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

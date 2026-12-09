@@ -20,13 +20,12 @@ object LvglAppGenerator {
     const val DEFAULT_PACKAGE_NAME = "com.example.lvglapp"
     const val DEFAULT_APP_NAME = "LVGL App"
 
-    const val LIBRARY_DEPENDENCY = "com.lvgl.android:lvgl-android:1.0.0"
+    /** Kept in step with `gradle.properties` by a unit test. */
+    const val FRAMEWORK_VERSION = "1.3.1"
+    const val LIBRARY_DEPENDENCY = "com.lvgl.android:lvgl-android:$FRAMEWORK_VERSION"
 
     /** LvglActivity extends AppCompatActivity, so appcompat must be on the compile classpath. */
     const val APPCOMPAT_DEPENDENCY = "androidx.appcompat:appcompat:1.6.1"
-
-    const val ANDROID_GRADLE_PLUGIN_VERSION = "8.2.0"
-    const val KOTLIN_VERSION = "1.9.22"
 
     const val COMPILE_SDK = 36
     const val MIN_SDK = 24
@@ -55,7 +54,7 @@ object LvglAppGenerator {
      */
     fun files(p: Params): Map<String, String> = linkedMapOf(
         "build.gradle.kts" to buildGradleFile(p),
-        "src/main/AndroidManifest.xml" to manifest(p),
+        "src/main/AndroidManifest.xml" to manifest(),
         mainActivityPath(p) to mainActivity(p),
         "src/main/res/values/strings.xml" to strings(p),
         "src/main/res/values/themes.xml" to themes(),
@@ -69,13 +68,33 @@ object LvglAppGenerator {
             .filter { it.isNotEmpty() }
             .joinToString("/")
 
+    /**
+     * A package name must be dot-separated Java identifiers. The generated
+     * namespace, `applicationId` and `package` declaration use it verbatim, so
+     * a name like `com..example` would produce an uncompilable source file.
+     */
+    fun validatePackageName(packageName: String): String {
+        val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
+        val segments = packageName.split('.')
+        require(segments.isNotEmpty() && segments.all { it.matches(identifier) }) {
+            "lvglApp.packageName must be dot-separated Java identifiers (got '$packageName')"
+        }
+        return packageName
+    }
+
+    /** Files that already exist and would be overwritten by [files]. */
+    fun conflictingFiles(params: Params): List<File> {
+        val dir = moduleDir(params)
+        return files(params).keys.map { File(dir, it) }.filter { it.exists() }
+    }
+
     fun mainActivityPath(p: Params): String =
         "src/main/java/${packagePath(p.packageName)}/$MAIN_ACTIVITY.kt"
 
     private fun buildGradleFile(p: Params): String = """
         plugins {
-            id("com.android.application") version "$ANDROID_GRADLE_PLUGIN_VERSION"
-            id("org.jetbrains.kotlin.android") version "$KOTLIN_VERSION"
+            id("com.android.application")
+            id("org.jetbrains.kotlin.android")
         }
 
         android {
@@ -106,7 +125,7 @@ object LvglAppGenerator {
         }
     """.trimIndent() + "\n"
 
-    private fun manifest(p: Params): String = """
+    private fun manifest(): String = """
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <application

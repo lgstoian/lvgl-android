@@ -14,8 +14,11 @@ val lvglKeyAlias = project.findProperty("lvgl.key.alias") as? String
     ?: System.getenv("LVGL_KEY_ALIAS")
 val lvglKeyPassword = project.findProperty("lvgl.key.password") as? String
     ?: System.getenv("LVGL_KEY_PASSWORD")
-val keystoreFile = if (lvglKeystore.isNullOrBlank()) null else file(lvglKeystore)
-val hasReleaseKeystore = keystoreFile != null && keystoreFile.exists()
+val keystoreFile = if (lvglKeystore.isNullOrBlank()) null else rootProject.file(lvglKeystore)
+if (keystoreFile != null && !keystoreFile.exists()) {
+    throw GradleException("Release keystore not found: ${keystoreFile.absolutePath}")
+}
+val hasReleaseKeystore = keystoreFile != null
 
 android {
     namespace = "com.lvgl.sample"
