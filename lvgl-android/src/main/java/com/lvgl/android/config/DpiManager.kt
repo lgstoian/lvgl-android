@@ -89,9 +89,10 @@ class DpiManager(private val context: Context) {
      * @return the matching [ScreenSize] bucket.
      */
     fun getSizeCategory(): ScreenSize {
-        val widthDp = getScreenWidthDp()
-        val heightDp = getScreenHeightDp()
-        val smallest = minOf(widthDp, heightDp)
+        /* smallestScreenWidthDp is the device's size class and is independent of
+         * the current window, so a split-screen window on a tablet is not
+         * reclassified as a phone. */
+        val smallest = context.resources.configuration.smallestScreenWidthDp
 
         return when {
             smallest >= 720 -> ScreenSize.EXTRA_LARGE

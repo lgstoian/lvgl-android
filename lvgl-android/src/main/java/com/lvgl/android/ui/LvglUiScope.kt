@@ -119,10 +119,28 @@ class LvglUiScope internal constructor() {
 }
 
 /** Assigns stable `n0`, `n1`, ... ids to every node, in tree order. Explicit
- * ids supplied through the DSL are preserved. */
+ * ids supplied through the DSL are preserved and never reused by an auto id. */
 internal fun assignNodeIds(nodes: List<LvglNode>): List<LvglNode> {
+    /* Reserve explicit ids first: an auto id assigned earlier in the walk must
+     * not collide with an explicit id that appears later. */
+    val reserved = mutableSetOf<String>()
+    fun collect(node: LvglNode) {
+        if (node.id.isNotEmpty()) reserved.add(node.id)
+        when (node) {
+            is LvglNode.Column -> node.children.forEach(::collect)
+            is LvglNode.Row -> node.children.forEach(::collect)
+            else -> Unit
+        }
+    }
+    nodes.forEach(::collect)
+
     var counter = 0
-    fun nextId(): String = "n${counter++}"
+    fun nextId(): String {
+        while (true) {
+            val id = "n${counter++}"
+            if (id !in reserved) return id
+        }
+    }
     fun walk(node: LvglNode): LvglNode = when (node) {
         is LvglNode.Column ->
             node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))

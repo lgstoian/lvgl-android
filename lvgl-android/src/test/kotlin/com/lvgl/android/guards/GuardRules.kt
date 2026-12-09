@@ -206,7 +206,10 @@ object GuardRules {
                     reason = "harness must define the crash pattern"
                 )
             )
-        val broad = BROAD_CRASH_MARKERS.filter { it in pattern }
+        val broad = pattern.split('|').filter { alternative ->
+            BROAD_CRASH_TOKENS.any { it in alternative } &&
+                "com\\.lvgl\\.sample" !in alternative
+        }
         if (broad.isEmpty()) return emptyList()
         return listOf(
             Violation(
@@ -214,7 +217,9 @@ object GuardRules {
                 line = 0,
                 text = pattern,
                 reason = "crash pattern must be scoped to com.lvgl.sample; " +
-                    "broad markers match system-process noise: ${broad.joinToString(", ")}"
+                    "broad markers match system-process noise: ${
+                        broad.joinToString(", ")
+                    }"
             )
         )
     }
@@ -485,8 +490,11 @@ object GuardRules {
     private fun androidAttribute(block: String, name: String): String? =
         Regex("""android:$name\s*=\s*"([^"]*)"""").find(block)?.groupValues?.get(1)
 
-    /** Markers that also match system-process noise; never scope a crash check with these. */
-    private val BROAD_CRASH_MARKERS = listOf("start timeout", "FATAL|", "|FATAL", "SIGSEGV")
+    /**
+     * Tokens that also match system-process noise. An alternative may use one
+     * only when that same alternative is scoped to the sample app.
+     */
+    private val BROAD_CRASH_TOKENS = listOf("FATAL", "ANR", "SIGSEGV", "start timeout")
 
     /** Framework components that must never be removed (no feature removals). */
     val requiredFeatures: Map<String, String> = mapOf(

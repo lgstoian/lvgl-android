@@ -196,6 +196,26 @@ class GuardCanaryTest {
     }
 
     @Test
+    fun unscopedCrashPatternDetectorCatchesBareMarkers() {
+        listOf("FATAL", "ANR", "SIGSEGV", "start timeout").forEach { marker ->
+            val source = "\$crashPattern = '$marker'"
+            assertTrue(
+                "Canary failed: detector must catch the bare marker '$marker'",
+                GuardRules.detectUnscopedCrashPattern(source).isNotEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun unscopedCrashPatternDetectorAcceptsScopedAnr() {
+        val source = "\$crashPattern = 'ANR in com\\.lvgl\\.sample'"
+        assertTrue(
+            "Canary failed: a scoped ANR marker must be accepted",
+            GuardRules.detectUnscopedCrashPattern(source).isEmpty()
+        )
+    }
+
+    @Test
     fun dynamicHarnessCrashPatternRequiresDefinition() {
         assertNull(
             "Canary failed: a missing pattern must extract as null",

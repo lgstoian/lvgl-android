@@ -5,9 +5,11 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.ui
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -16,6 +18,19 @@ import org.junit.Test
  * @breadcrumb BC-033
  */
 class LvglUiTest {
+
+    /* The registry and the listener are process-wide: reset them around every
+     * test so a failing assertion cannot leak state into the next one. */
+    @Before
+    fun resetRegistry() {
+        LvglUi.listener = null
+        listOf(1000, 1001).forEach { LvglUi.unregisterScreen(it) }
+    }
+
+    @After
+    fun clearRegistry() {
+        resetRegistry()
+    }
 
     @Test
     fun columnWithChildrenSerialisesToJson() {
@@ -44,12 +59,39 @@ class LvglUiTest {
             }
         }
 
-        val json = LvglJson.encode(scope.snapshot())
+        val (json, assigned) = LvglJson.encodeWithIds(scope.snapshot())
 
+        assertEquals(listOf("n0", "n1", "n2", "n3"), assignedIds(assigned))
         assertTrue(json.contains("\"id\":\"n0\""))
-        assertTrue(json.contains("\"id\":\"n1\""))
-        assertTrue(json.contains("\"id\":\"n2\""))
-        assertTrue(json.contains("\"id\":\"n3\""))
+    }
+
+    @Test
+    fun explicitIdsDoNotCollideWithAutoIds() {
+        val scope = LvglUiScope()
+        scope.column {
+            button("first", id = "n1")
+            label("second")
+            label("third")
+        }
+
+        val (_, assigned) = LvglJson.encodeWithIds(scope.snapshot())
+        val ids = assignedIds(assigned)
+
+        assertEquals(ids.distinct(), ids)
+    }
+
+    private fun assignedIds(nodes: List<LvglNode>): List<String> {
+        val ids = mutableListOf<String>()
+        fun walk(node: LvglNode) {
+            ids.add(node.id)
+            when (node) {
+                is LvglNode.Column -> node.children.forEach(::walk)
+                is LvglNode.Row -> node.children.forEach(::walk)
+                else -> Unit
+            }
+        }
+        nodes.forEach(::walk)
+        return ids
     }
 
     @Test
