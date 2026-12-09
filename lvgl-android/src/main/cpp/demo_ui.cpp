@@ -2620,7 +2620,12 @@ static int json_append(char* buf, size_t len, int pos, const char* fmt, ...) {
 }
 
 void ui_layout_report_json(lv_obj_t* root, char* buf, size_t len) {
-    if (!buf || len < 2) return;
+    if (!buf || len == 0) return;
+    /* The closing "]} " plus terminator need four bytes. */
+    if (len < 4) {
+        buf[0] = '\0';
+        return;
+    }
     UiLayoutIssue issues[32];
     int n = ui_layout_check(root, issues, 32);
     int pos = json_append(buf, len, 0, "{\"issues\":[");
@@ -2645,8 +2650,9 @@ void ui_layout_report_json(lv_obj_t* root, char* buf, size_t len) {
         }
         pos = json_append(buf, len, pos, "}");
     }
-    /* Always terminate the document, even when the issue list was truncated. */
-    if (pos > static_cast<int>(len) - 2) pos = static_cast<int>(len) - 2;
+    /* Always terminate the document, even when the issue list was truncated.
+     * Leave room for both closing brackets and the terminator. */
+    if (pos > static_cast<int>(len) - 3) pos = static_cast<int>(len) - 3;
     if (pos < 0) pos = 0;
     buf[pos++] = ']';
     buf[pos++] = '}';

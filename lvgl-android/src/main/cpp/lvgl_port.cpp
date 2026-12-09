@@ -856,7 +856,6 @@ Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /
             const int new_dpi = dpi > 0 ? dpi : engine->dpi;
             dpi_changed = engine->dpi != new_dpi;
             engine->dpi = new_dpi;
-            if (engine->display) lv_display_set_dpi(engine->display, engine->dpi);
         }
         {
             std::lock_guard<std::mutex> lock(engine->mutex);
@@ -889,6 +888,13 @@ Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /
                                                         : engine->pendingScreenId;
             }
             scheduleTask(engine, [engine, screen_id]() {
+                int dpi_value;
+                {
+                    std::lock_guard<std::mutex> state_lock(engine->stateMutex);
+                    dpi_value = engine->dpi;
+                }
+                /* LVGL may only be touched on the render thread. */
+                if (engine->display) lv_display_set_dpi(engine->display, dpi_value);
                 rebuild_screen(engine, screen_id);
             });
         }
