@@ -1,17 +1,17 @@
 # Release checklist
 
-Use this before tagging `v1.3.1` (2026-12-09). Every project-side item is
+Use this before tagging `v1.3.2` (2026-12-10). Every project-side item is
 verifiable with a command; Play Console work is a manual user step (see below).
 
 ## Version
 
-- [ ] `gradle.properties`: `lvgl.versionCode=5` and `lvgl.versionName=1.3.1`
+- [ ] `gradle.properties`: `lvgl.versionCode=6` and `lvgl.versionName=1.3.2`
       (single source of truth; both modules read them).
       ```powershell
-      pwsh tools/bump-version.ps1 -Version 1.3.1 -VersionCode 5   # macOS/Linux
-      powershell -File tools\bump-version.ps1 -Version 1.3.1 -VersionCode 5   # Windows
+      pwsh tools/bump-version.ps1 -Version 1.3.2 -VersionCode 6   # macOS/Linux
+      powershell -File tools\bump-version.ps1 -Version 1.3.2 -VersionCode 6   # Windows
       ```
-- [ ] `CHANGELOG.md`: the `[1.3.1] - 2026-12-09` section is filled in and dated.
+- [ ] `CHANGELOG.md`: the `[1.3.2] - 2026-12-10` section is filled in and dated.
 
 ## API
 
@@ -68,7 +68,7 @@ verifiable with a command; Play Console work is a manual user step (see below).
       # Replace <build-tools-version> with an installed build-tools version.
       & "$env:ANDROID_HOME\build-tools\<build-tools-version>\aapt2.exe" dump xmltree --file AndroidManifest.xml app\build\outputs\apk\release\app-universal-release.apk
       ```
-- [ ] Tag `v1.3.1` is pushed and the release workflow runs green with signed
+- [ ] Tag `v1.3.2` is pushed and the release workflow runs green with signed
       artifacts.
 - [ ] The GitHub release contains the per-ABI APKs, the AAB and `SHA256SUMS.txt`.
 - [ ] Release notes describe the highlights and point at the new adoption docs.

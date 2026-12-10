@@ -21,7 +21,7 @@ object LvglAppGenerator {
     const val DEFAULT_APP_NAME = "LVGL App"
 
     /** Kept in step with `gradle.properties` by a unit test. */
-    const val FRAMEWORK_VERSION = "1.3.1"
+    const val FRAMEWORK_VERSION = "1.3.2"
     const val LIBRARY_DEPENDENCY = "com.lvgl.android:lvgl-android:$FRAMEWORK_VERSION"
 
     /** LvglActivity extends AppCompatActivity, so appcompat must be on the compile classpath. */

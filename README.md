@@ -163,9 +163,10 @@ APK: `app/build/outputs/apk/debug/app-universal-debug.apk`
 
 ## Demos
 
-Screenshots from the v1.1.0 build (2026-11-24); the UI has since gained the
-hybrid interop, camera-preview and ROM-motion demonstrations described in
-[docs/interop.md](docs/interop.md) and [docs/motion.md](docs/motion.md).
+Screenshots captured on a physical Android 16 device (1080x2392, 480 dpi) from
+the current build. The hybrid interop, camera-preview and ROM-motion
+demonstrations are described in [docs/interop.md](docs/interop.md) and
+[docs/motion.md](docs/motion.md).
 
 | Device dashboard | Widget showcase |
 | --- | --- |

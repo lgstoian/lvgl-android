@@ -1,6 +1,6 @@
 # Support policy
 
-> Applies to v1.3.1. This is a small, community-maintained framework — not a
+> Applies to v1.3.2. This is a small, community-maintained framework — not a
 > commercially supported product. Documentation and the included sample are the
 > first line of support; please read them before opening an issue. Security
 > reports go to [SECURITY.md](SECURITY.md), not here.

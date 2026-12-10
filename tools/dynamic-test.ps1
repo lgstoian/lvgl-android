@@ -123,12 +123,15 @@ function Get-ApkVersionName([string]$apk) {
 
 $artifactVersion = Get-ApkVersionName $ApkPath
 
-# --- Ensure emulator ---
+# --- Ensure a device ---
+# Any connected device is enough: a physical phone (real-hardware runs) has a
+# plain serial, not `emulator-N`.
 $dev = Invoke-Native { & $adb devices 2>&1 }
-if ("$dev" -notmatch "emulator-\d+\s+device") {
+if ("$dev" -notmatch "\sdevice(\s|$)") {
     Write-Host "==> Starting emulator"
     $emulator = if ($env:ANDROID_HOME) { Join-Path $env:ANDROID_HOME "emulator/emulator" } else { "emulator" }
-    Invoke-Native { & $emulator -avd test_avd -no-window -no-audio -gpu swiftshader_indirect | Out-Null }
+    # Non-blocking: the emulator process runs until it is shut down.
+    Start-Process -FilePath $emulator -ArgumentList "-avd","test_avd","-no-window","-no-audio","-gpu","swiftshader_indirect"
     $booted = $false
     for ($i = 0; $i -lt 120; $i++) {
         Start-Sleep -Seconds 5
@@ -218,6 +221,17 @@ $allActivities = @(
 $activities = if ($SmokeOnly) { @("com.lvgl.sample/.showcase.DemoShowcaseActivity") } else { $allActivities }
 
 Invoke-Native { & $adb logcat -c 2>&1 | Out-Null }
+
+# Some OEM devices hide the logcat buffers from the shell user. ApplicationExitInfo
+# is the authoritative crash/ANR record, so count pre-existing entries now and
+# compare after the walk instead of trusting an empty log.
+function Get-CrashExitCount($text) {
+    if (-not $text) { return 0 }
+    return ([regex]::Matches("$text", 'reason=(2|4|5|6|7) \(')).Count
+}
+$exitInfoBefore = Invoke-Native { & $adb shell dumpsys activity exit-info com.lvgl.sample 2>&1 }
+$crashBefore = Get-CrashExitCount $exitInfoBefore
+
 Start-Activity "com.lvgl.sample/.MainActivity"
 foreach ($a in $activities) { Start-Activity $a }
 
@@ -231,34 +245,51 @@ Invoke-Native { & $adb pull /sdcard/showcase-window.png (Join-Path $ScreenshotDi
 # --- Assertions ---
 $logFile = Join-Path $ScreenshotDir "logcat.txt"
 Invoke-Native { & $adb logcat -d 2>&1 | Out-File -FilePath $logFile }
-$log = Get-Content $logFile -Raw
-# Only a crash or ANR *in the sample app* is a failure. Broad markers such as
-# "FATAL" or "start timeout" also match system-process noise on an
-# unaccelerated CI emulator - the Bluetooth stack logs
-# "AdapterState: Start Timeout Delay: 4000" and then SIGABRTs in its own
-# process, which is not an app defect and failed an otherwise healthy walk.
-# DynamicHarnessGuardTest keeps this pattern honest.
-$crashPattern = 'ANR in com\.lvgl\.sample|>>> com\.lvgl\.sample <<<|Process: com\.lvgl\.sample, PID|pid \d+ \(com\.lvgl\.sample\)'
-$lines = $log.ToString().Split("`n")
-$hits = @()
-for ($i = 0; $i -lt $lines.Count; $i++) {
-    if ($lines[$i] -match $crashPattern) { $hits += $i }
+$log = if (Test-Path $logFile) { Get-Content $logFile -Raw } else { $null }
+$hasLog = $log -and $log.Trim().Length -gt 0
+if (-not $hasLog) {
+    Write-Host "==> WARNING: logcat is empty (the device hides its buffers);" +
+        " crash detection falls back to ApplicationExitInfo and markers are not checked"
 }
-if ($hits.Count -gt 0) {
-    Write-Host "Crash/ANR lines from logcat ($($hits.Count) matching lines, first 4 with context):"
-    $shown = @{}
-    foreach ($i in ($hits | Select-Object -First 4)) {
-        $from = [Math]::Max(0, $i - 4)
-        $to = [Math]::Min($lines.Count - 1, $i + 8)
-        for ($j = $from; $j -le $to; $j++) {
-            if (-not $shown.ContainsKey($j)) { Write-Host "  $($lines[$j])"; $shown[$j] = $true }
-        }
-        Write-Host "  ---"
+if ($hasLog) {
+    # Only a crash or ANR *in the sample app* is a failure. Broad markers such as
+    # "FATAL" or "start timeout" also match system-process noise on an
+    # unaccelerated CI emulator - the Bluetooth stack logs
+    # "AdapterState: Start Timeout Delay: 4000" and then SIGABRTs in its own
+    # process, which is not an app defect and failed an otherwise healthy walk.
+    # DynamicHarnessGuardTest keeps this pattern honest.
+    $crashPattern = 'ANR in com\.lvgl\.sample|>>> com\.lvgl\.sample <<<|Process: com\.lvgl\.sample, PID|pid \d+ \(com\.lvgl\.sample\)'
+    $lines = $log.Split("`n")
+    $hits = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match $crashPattern) { $hits += $i }
     }
-    Fail "Crash/ANR detected in logcat ($($hits.Count) matching lines)"
+    if ($hits.Count -gt 0) {
+        Write-Host "Crash/ANR lines from logcat ($($hits.Count) matching lines, first 4 with context):"
+        $shown = @{}
+        foreach ($i in ($hits | Select-Object -First 4)) {
+            $from = [Math]::Max(0, $i - 4)
+            $to = [Math]::Min($lines.Count - 1, $i + 8)
+            for ($j = $from; $j -le $to; $j++) {
+                if (-not $shown.ContainsKey($j)) { Write-Host "  $($lines[$j])"; $shown[$j] = $true }
+            }
+            Write-Host "  ---"
+        }
+        Fail "Crash/ANR detected in logcat ($($hits.Count) matching lines)"
+    }
+    if ($log -notmatch "LVGL initialised") { Fail "LVGL did not initialise" }
+    if ($log -notmatch "Showcase built: 4 tiles") { Fail "Showcase screen did not build its tiles" }
 }
-if ($log -notmatch "LVGL initialised") { Fail "LVGL did not initialise" }
-if ($log -notmatch "Showcase built: 4 tiles") { Fail "Showcase screen did not build its tiles" }
+
+# Always check ApplicationExitInfo: it records crashes and ANRs even when logcat
+# is unreadable, and it is what the platform itself uses.
+$exitInfoAfter = Invoke-Native { & $adb shell dumpsys activity exit-info com.lvgl.sample 2>&1 }
+$crashAfter = Get-CrashExitCount $exitInfoAfter
+if ($crashAfter -gt $crashBefore) {
+    $exitInfoAfter | Select-String -Pattern "reason=(2|4|5|6|7) \(" -Context 2,4 |
+        Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
+    Fail "Crash/ANR recorded by ApplicationExitInfo ($($crashAfter - $crashBefore) new)"
+}
 
 # Layout lint: every screen reports overlaps/out-of-bounds/clipped text with
 # this tag after its first refresh. Any warning fails the walk.
@@ -266,6 +297,9 @@ $lint = Invoke-Native { & $adb logcat -d -s LVGLLayout 2>&1 }
 if ("$lint" -match "LVGLLayout") {
     $lint.ToString().Split("`n") | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
     Fail "Layout lint reported issues (see LVGLLayout above)"
+}
+elseif (-not $hasLog) {
+    Write-Host "==> WARNING: layout lint unavailable (no logcat on this device)"
 }
 
 if ($Script:Failures.Count -gt 0) {

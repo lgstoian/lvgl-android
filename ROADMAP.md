@@ -1,7 +1,7 @@
 # LVGL Android Framework - Development Roadmap
 
 > Revised: 2026-12-09 (post-audit)
-> Current release: v1.3.1 (versionCode 5)
+> Current release: v1.3.2 (versionCode 6)
 > Next milestone: v1.4.0 - measured performance and API contracts
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.

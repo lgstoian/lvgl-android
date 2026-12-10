@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-10
+
+Completes the December audit backlog that v1.3.1 was tagged before. No public
+API changes. VersionCode 6.
+
+### Added
+
+- Host-side native test harness (`native-tests/`) with a tracking allocator,
+  dialog and showcase window/rebuild stress tests and a display-rebuild
+  regression; CI runs it under AddressSanitizer.
+- Robolectric suites for `DpiManager` and the accessibility node provider.
+- Docs-consistency guard (governance docs and changelog against
+  `gradle.properties`) and a shared `TestRepo` locator for guard tests.
+
+### Changed
+
+- `ROADMAP.md` is now a forward-looking plan (ADR-021); completed phases are
+  summarised and every ADR is preserved.
+- Documentation reconciled with the code across 21 files (versions, sizes,
+  module paths, camera/privacy behaviour, motion and performance caveats,
+  third-party notices, breadcrumb symbols).
+- The dynamic harness accepts any connected device, not only `emulator-N`, and
+  falls back to `ApplicationExitInfo` when a device hides its logcat buffers.
+- The screenshot gallery is refreshed from a physical Android 16 device.
+- `DpiManager` size classes use `smallestScreenWidthDp`, so a split-screen
+  window is not reclassified as a phone.
+
+### Fixed
+
+- `LvglPerformanceMonitor.start()` did not reset its measurement window.
+- `isCharging()` was false for a full, plugged-in battery.
+- Package updates fired a spurious removal callback.
+- `captureFrame()`'s JNI declaration was non-null while native returns null.
+- The SoC name could be empty.
+- `DisplayMetricsManager` used the application context.
+- Removing an unknown accessibility listener could unregister the system one.
+- The JSON form feed was an invisible literal in the source.
+- The layout-report JSON writer could write one byte past its buffer.
+- `lv_display_set_dpi()` was called from the UI thread.
+- Tapping the dialog body dismissed the dialog.
+- The motion-path walk scanned the whole tree every frame, and negative
+  animation ranges were biased by one.
+- Border widths were raw pixels instead of dp.
+- An unregistered app screen was recorded as the current screen.
+- Dead engine fields and unused spring factories were removed, section
+  captions measured a pre-layout parent, and `Engine::reset(keep)` orphaned
+  springs.
+- Stale `lv_conf.h` defines; the assert handler was never wired.
+- The `setContentView` guard scanned only app sources and flagged plain
+  activities; the crash-pattern guard missed bare `FATAL`/`ANR`.
+- `GestureLogicTest` used JVM `assert`, `DpiManagerTest` asserted nothing,
+  `LvglUiTest` leaked registry state, and explicit node ids could collide with
+  auto-assigned ids.
+
+### Notes
+
+- v1.3.1 was published before this work was finished; v1.3.2 is the complete
+  release.
+
 ## [1.3.1] - 2026-12-09
 
 Correctness, threading and release-integrity fixes. No public API changes.
