@@ -95,17 +95,6 @@ extern "C" {
 #define LV_USE_SCALE       1
 #define LV_USE_LINE        1
 
-/* A gradient carries this many colour stops. LVGL's default is 2, which is all
- * a plain two-colour gradient needs; a sunburst dial needs alternating light and
- * dark stops around the circle, so the limit is raised. Each stop is 6 bytes, so
- * 128 stops costs ~768 bytes per descriptor. */
-#define LV_GRADIENT_MAX_STOPS 128
-
-/* Linear, radial and conical gradients with more than two stops. Without this
- * the software renderer has no conical path at all, and a conical fill silently
- * falls back to a flat colour. */
-#define LV_USE_DRAW_SW_COMPLEX_GRADIENTS 1
-
 #define LV_USE_FLEX        1
 #define LV_USE_GRID        1
 

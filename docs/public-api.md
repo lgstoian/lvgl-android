@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.3.3**. It documents only what exists in
+**v1.4.0**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade

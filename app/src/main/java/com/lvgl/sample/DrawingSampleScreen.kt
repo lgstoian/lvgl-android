@@ -40,6 +40,7 @@ object DrawingSampleScreen {
     const val ID_VALUE = "value"
 
     /** Dial geometry, in canvas dp. */
+    private const val ID_DIAL = "dial"
     private const val SIZE = 320f
     private const val CENTRE = SIZE / 2f
     private const val FACE_RADIUS = 150f
@@ -55,7 +56,7 @@ object DrawingSampleScreen {
             showBack = true,
             fullBleed = true,
         ) {
-            canvas(widthDp = SIZE.toInt(), heightDp = SIZE.toInt(), id = "dial") {
+            canvas(widthDp = SIZE.toInt(), heightDp = SIZE.toInt(), id = ID_DIAL) {
                 // Dial face: a radial gradient so the centre reads as lit.
                 circle(
                     CENTRE, CENTRE, FACE_RADIUS,

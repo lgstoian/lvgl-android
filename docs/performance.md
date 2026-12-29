@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.3.3. This page explains how to measure LVGL rendering with
+> Applies to v1.4.0. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. **No measured numbers are claimed here.** The table
 > below is a placeholder: measured values will be recorded only after a hardware

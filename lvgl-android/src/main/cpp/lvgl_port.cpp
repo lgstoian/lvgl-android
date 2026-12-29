@@ -1832,7 +1832,7 @@ namespace lvgl_android {
 
 /* Called from the render loop once per frame. A listener replaced mid-dispatch
  * stays alive until the call returns, because the shared_ptr snapshot holds it. */
-void dispatch_frame(float delta_ms) {
+static void dispatch_frame(float delta_ms) {
     std::shared_ptr<FrameCallback> cb;
     {
         std::lock_guard<std::mutex> lock(g_jniMutex);
@@ -1844,6 +1844,7 @@ void dispatch_frame(float delta_ms) {
     env->CallVoidMethod(cb->ref, cb->onFrame, static_cast<jfloat>(delta_ms));
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
+
 
 /* Defined outside extern "C" so it matches the C++ declaration in demo_ui.h;
  * the JNI listener state above is file-static and therefore reachable. */

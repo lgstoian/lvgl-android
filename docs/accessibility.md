@@ -1,6 +1,6 @@
 # Accessibility and TalkBack
 
-> Applies to v1.3.3. This page states exactly what the framework exposes to
+> Applies to v1.4.0. This page states exactly what the framework exposes to
 > Android accessibility services and what it does not. It is deliberately
 > explicit: an LVGL canvas is not automatically a tree of Android views, so a
 > screen that needs full platform semantics should be built as a native view.

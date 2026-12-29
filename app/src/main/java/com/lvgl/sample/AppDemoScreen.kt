@@ -32,6 +32,8 @@ object AppDemoScreen {
     private const val ID_NOTIFICATIONS = "notif"
     private const val ID_DROPDOWN = "dropdown"
     private const val ID_DROPDOWN_VALUE = "dropdown_value"
+    private const val ID_DRAWING = "drawing"
+    private const val ID_DRAWING_HAND = "drawing_hand"
 
     /** Declares the screen; safe to call more than once (it replaces the tree). */
     fun register(context: Context) {
@@ -126,7 +128,7 @@ object AppDemoScreen {
                 column(card = true) {
                     label(appContext.getString(R.string.app_demo_drawing_section), sizeDp = 12)
                     spacer(4)
-                    canvas(widthDp = 260, heightDp = 150, id = "app_drawing") {
+                    canvas(widthDp = 260, heightDp = 150, id = ID_DRAWING) {
                         circle(
                             130f, 75f, 62f,
                             fill = LvglPaint.Radial(0x8FBF6A, 0x4A6B2A, 130f, 55f, 62f),
@@ -135,7 +137,7 @@ object AppDemoScreen {
                             points = listOf(130f, 22f, 137f, 75f, 130f, 88f, 123f, 75f),
                             fill = LvglPaint.Linear(0xE8E8E8, 0x8A8A8A, 130f, 22f, 130f, 88f),
                             pivotX = 130f, pivotY = 75f,
-                            id = "app_drawing_hand",
+                            id = ID_DRAWING_HAND,
                         )
                         circle(130f, 75f, 7f, fill = LvglPaint.Solid(0xE8E8E8))
                         text(

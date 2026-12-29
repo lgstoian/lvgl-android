@@ -1,6 +1,6 @@
 # Interoperating with the rest of your Android app
 
-> Applies to v1.3.3. This framework is **an addition to the Android UI toolkit,
+> Applies to v1.4.0. This framework is **an addition to the Android UI toolkit,
 > not a replacement for it**. You can put an LVGL surface inside a normal
 > Activity, Fragment or Compose screen, put native Android views above it, and
 > move any screen back to Views/Compose without rewriting the rest of the app.
