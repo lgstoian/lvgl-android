@@ -32,12 +32,19 @@
     <string name="app_demo_toggles_section">Toggles</string>
     <string name="app_demo_notifications">Enable notifications</string>
     <string name="app_demo_gauges_section">Gauges</string>
+    <string name="app_demo_drawing_section">Drawing</string>
+    <string name="app_demo_drawing_caption">drawn with canvas shapes</string>
     <string name="app_demo_dropdown_section">Dropdown</string>
     <string name="app_demo_option">Selected: %1$d</string>
     <string name="app_demo_option_a">Option A</string>
     <string name="app_demo_option_b">Option B</string>
     <string name="app_demo_option_c">Option C</string>
     <string name="app_demo_licenses">Open source licenses</string>
+
+    <!-- Drawing sample: the DSL's canvas + shapes + frame callback -->
+    <string name="drawing_title">Drawing</string>
+    <string name="drawing_angle">%1$d°</string>
+    <string name="drawing_hint">A hand swept from the render-thread frame callback</string>
 
     <!-- Sample IME: the keyboard screen is declared with LvglUi -->
     <string name="ime_label">LVGL Sample Keyboard</string>

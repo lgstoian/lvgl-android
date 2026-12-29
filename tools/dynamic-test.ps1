@@ -183,6 +183,7 @@ $screenIds = @{
     "com.lvgl.sample/.LauncherSampleActivity" = 6
     "com.lvgl.sample/.showcase.DemoShowcaseActivity" = 7
     "com.lvgl.sample/.AppDemoActivity" = 1000
+    "com.lvgl.sample/.DrawingSampleActivity" = 1003
 }
 
 function Start-Activity($component, $shotName = "") {
@@ -216,7 +217,8 @@ $allActivities = @(
     "com.lvgl.sample/.GameSampleActivity",
     "com.lvgl.sample/.LauncherSampleActivity",
     "com.lvgl.sample/.showcase.DemoShowcaseActivity",
-    "com.lvgl.sample/.AppDemoActivity"
+    "com.lvgl.sample/.AppDemoActivity",
+    "com.lvgl.sample/.DrawingSampleActivity"
 )
 $activities = if ($SmokeOnly) { @("com.lvgl.sample/.showcase.DemoShowcaseActivity") } else { $allActivities }
 

@@ -149,7 +149,8 @@ class HelloActivity : LvglActivity() {
 Node callbacks (the trailing lambdas of `button`, `slider`, `toggle`, `checkbox`
 and `dropdown`) are invoked on the LVGL thread; [LvglUi.listener] is an
 additional screen-level hook. [LvglUi.updateNode] patches text, value, checked
-state, visibility or a drawing shape's transform from any thread.
+state, visibility, a drawing shape's transform (`rotationDeg`, `pivotX`,
+`pivotY`, `scale`) or a label's `color` from any thread.
 
 `registerScreen` also takes `fullBleed` (default false): a full-bleed screen has
 no status bar and no app bar, and its content is centred on both axes.
@@ -162,9 +163,9 @@ through a device.
 ### `LvglUiScope`
 
 The DSL scope. Containers: `column(card, gapDp, padDp) { ... }`,
-`row(...)`, and `canvas(widthDp, heightDp, clip) { ... }`. Leaves: `label`,
-`button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`, `dropdown`,
-`divider`, `spacer`. Leaf builders take an optional `id` used by
+`row(...)`, and `canvas(widthDp, heightDp, clip, onClick) { ... }`. Leaves:
+`label`, `button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`,
+`dropdown`, `divider`, `spacer`. Leaf builders take an optional `id` used by
 [LvglUi.updateNode]; `column` and `row` do not.
 
 ```kotlin
@@ -213,8 +214,10 @@ gauge; the two are unrelated.
 ### `LvglPaint`
 
 Fill paints for drawing shapes: `Solid(color, opa)`, `Linear(from, to, x1, y1,
-x2, y2)` and `Radial(center, edge, cx, cy, radius)`. Colours are `0xRRGGBB`;
-gradient coordinates are in the parent canvas's dp space.
+x2, y2)`, `Radial(center, edge, cx, cy, radius)` and
+`Conical(from, to, cx, cy, cycles, fromOpa, toOpa)` (a repeating sunburst).
+Colours are `0xRRGGBB`; gradient coordinates are in the parent canvas's dp
+space.
 
 ### `LvglUiEvent` / `LvglUiListener`
 

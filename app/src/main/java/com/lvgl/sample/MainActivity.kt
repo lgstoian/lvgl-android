@@ -37,6 +37,7 @@ class MainActivity : LvglActivity() {
                 1000 -> AppDemoActivity::class.java
                 1001 -> LicensesActivity::class.java
                 1002 -> HybridSampleActivity::class.java
+                1003 -> DrawingSampleActivity::class.java
                 else -> null
             }
         }

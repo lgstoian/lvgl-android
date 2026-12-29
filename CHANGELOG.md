@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+Drawing primitives for app-defined screens, a render-thread frame callback, and
+full-bleed screens — the capabilities a real app (a watch face) needed. No
+removals; `updateNode` gained parameters, which is binary-incompatible for
+already-compiled callers (the library is not on Maven yet). VersionCode 8.
+
 ### Added
 
 - Drawing shapes for app-defined screens. `LvglUiScope.canvas(w, h) { ... }`
@@ -15,8 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rotationDeg`, a `pivotX`/`pivotY` in canvas dp and a `scale`, so a hand,
   needle or pointer can be rotated without rebuilding the screen:
   `LvglUi.updateNode(screenId, nodeId, rotationDeg = ...)`.
-- `LvglPaint` (`Solid`, `Linear`, `Radial`) for shape fills.
-- `LvglUi.updateNode` accepts `rotationDeg`, `pivotX`, `pivotY` and `scale`.
+- `LvglPaint` (`Solid`, `Linear`, `Radial`, `Conical`) for shape fills.
+  Polygons and arcs are rasterised in-process by a scanline rasteriser with
+  4x4 supersampling behind an `lv_canvas`, rather than by LVGL's vector engine
+  (ThorVG is ~840 KB of source and would be compiled into every app). See
+  [BC-039](docs/agent-breadcrumbs.json).
+- `LvglUi.updateNode` accepts `rotationDeg`, `pivotX`, `pivotY`, `scale` and a
+  text `color`, so a clock's weekend day can be recoloured at runtime.
 - Full-bleed app screens: `LvglUi.registerScreen(..., fullBleed = true)` drops
   the status bar and app bar and centres the content, for a watch face, a game
   board or a viewfinder.
@@ -28,22 +40,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hand or a gauge needle needs, and it replaces the "expected native bridge
   shape" that `LvglPerformanceMonitor` documented but which did not exist. The
   engine's bridge now also drives `LvglPerformanceMonitor.onFrameRendered()`.
+- A tappable canvas: `canvas(onClick = ...)` opts a drawing into a tap.
 - Host-side offscreen renderer: `native-tests` now also builds `lvgl_render`,
   which renders a built-in screen or an app-screen JSON tree to a PNG. It is
   the design loop for screens that are slow to iterate on a device, and it
   consumes the same wire format the Kotlin DSL produces.
-- Native regression test covering every drawing shape, including the
-  per-screen drawing resource pool.
+- Native regression tests covering every drawing shape, the per-screen drawing
+  resource pool, and a polygon gradient resolved in shape space.
+- `JniMethodNameGuardTest`: fails when a `GetMethodID` name is not covered by
+  both an interface keep rule and an implements rule, with a canary proving that
+  keeping the interface alone is not enough.
 
 ### Changed
 
-- `LvglUi.updateNode` gained `rotationDeg`, `pivotX`, `pivotY` and `scale`
-  parameters. The existing parameters keep their defaults, so Kotlin callers
-  are source-compatible, but the JVM signature changed: this is a
+- `LvglUi.updateNode` gained `rotationDeg`, `pivotX`, `pivotY`, `scale` and
+  `color`. The existing parameters keep their defaults, so Kotlin callers are
+  source-compatible, but the JVM signature changed: this is a
   binary-incompatible change for already-compiled callers. The library is not
   published to Maven yet, so nothing is affected in practice.
 - `LvglUi.updateNode`'s JSON patch is built by an internal `updateNodeJson` so
   the wire keys are covered by a unit test.
+- The consumer ProGuard rules now keep every JNI-listened interface **and** its
+  implementation, because R8 renames a lambda's implementation method when
+  nothing in Java calls it — which is exactly the case for a callback only
+  native calls. Without it a release build silently lost the frame callback.
+
+### Fixed
+
+- A polygon's fill gradient was resolved in canvas dp while the rasteriser
+  samples in buffer pixels, so a shape far from its own origin clamped to one
+  end of the gradient.
+
+### Size
+
+Measured with `tools/size-report.ps1` on the release artifacts: see the table
+in the release notes. The drawing support spends none of the 4 MB per-ABI
+budget.
 
 ## [1.3.3] - 2026-12-29
 

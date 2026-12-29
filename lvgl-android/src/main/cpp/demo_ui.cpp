@@ -1914,10 +1914,11 @@ void build_home_screen(int /*dpi*/) {
         { LV_SYMBOL_HOME,     "Launcher Sample",  SCREEN_LAUNCHER },
         { LV_SYMBOL_GPS,      "Showcase",         SCREEN_SHOWCASE },
         { LV_SYMBOL_EDIT,     "App Demo",         1000 },
+        { LV_SYMBOL_IMAGE,    "Drawing",          1003 },
     };
-    static int demo_ids[8];
-    for (int i = 0; i < 8; i++) demo_ids[i] = kDemos[i].id;
-    for (int i = 0; i < 8; i++) {
+    static int demo_ids[9];
+    for (int i = 0; i < 9; i++) demo_ids[i] = kDemos[i].id;
+    for (int i = 0; i < 9; i++) {
         lv_obj_t* row = lv_obj_create(demos);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, LV_SIZE_CONTENT);

@@ -1,8 +1,8 @@
 # LVGL Android Framework - Development Roadmap
 
-> Revised: 2026-12-09 (post-audit)
-> Current release: v1.3.3 (versionCode 7)
-> Next milestone: v1.4.0 - measured performance and API contracts
+> Revised: 2026-12-29
+> Current release: v1.4.0 (versionCode 8)
+> Next milestone: v1.5.0 - image pipeline, per-screen lint opt-out, group nodes
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
 
@@ -46,6 +46,9 @@ Shipped and proven:
   thread.
 - Built-in screens, the `LvglUi` Kotlin DSL, the Material 3 component kit and
   the tonal palette.
+- Drawing shapes in the DSL (`canvas` + `circle`/`rect`/`line`/`arc`/`polygon`/
+  `text`, `LvglPaint` fills, per-shape rotation/pivot/scale), a render-thread
+  frame callback, and full-bleed app screens.
 - Activities, IME, launcher, game and camera app types.
 - Accessibility node bridge for app screens (ids >= 1000).
 - Hybrid interop sample.
@@ -205,6 +208,28 @@ undocumented public types in `docs/public-api.md`.
 - Gesture recognizer unification.
 - A real IME keyboard sample.
 - A native frame callback for `LvglPerformanceMonitor`.
+
+## Known gaps (T-xx)
+
+Found by building a real app (a watch face) on the framework. Recorded here so
+the next agent finds them; they are not silently dropped.
+
+| ID | Gap | Where |
+| --- | --- | --- |
+| T-01 | No image pipeline: no decoder compiled, no filesystem driver, no way to get pixels in. `src/libs/**` is not in the CMake glob. | `lv_conf.h`, `CMakeLists.txt` |
+| T-04 | The template is not Play-ready: no backup rules, no `localeConfig`, no licences screen, no release signing/minify, no privacy policy, no compliance guard. | `template/` |
+| T-05 | `PlayComplianceGuardTest` hardcodes the permission set to `CAMERA`; an app needing `INTERNET` cannot reuse the gate. | `GuardRules.kt` |
+| T-06 | The template does not enable core-library desugaring, so `java.time` is unavailable below API 26. | `template/app/build.gradle.kts` |
+| T-07 | No per-screen layout-lint opt-out exposed to Kotlin. | `demo_ui.cpp`, `LvglUi` |
+| T-09 | `lv_scale` is compiled but not exposed in the DSL. | `lvgl_ui.cpp` |
+| T-11 | No per-screen accessible summary, so TalkBack cannot announce a clock's time. | `LvglNodeAccessibilityProvider` |
+| T-12 | No group node, so a hand with a lume insert needs two node ids rotated together. | `LvglNode`, `lvgl_ui.cpp` |
+| T-13 | The status-bar title is the device model and cannot be set per app. | `demo_ui.cpp` |
+| T-15 | The layout lint's per-screen opt-out is still C++-only; a drawing screen cannot silence it from Kotlin. | `demo_ui.cpp`, `LvglUi` |
+| T-16 | The template has no `.gitignore`, so `app/build`, `.gradle` and `local.properties` get committed by a new project. | `template/` |
+| T-17 | `LvglActivity.onCreate` calls `onCreateLvgl()` from inside `super.onCreate()`, so an app cannot use `lateinit` for anything `onCreateLvgl` touches. | `LvglActivity.kt` |
+
+T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`) is done.
 
 ## Non-goals
 

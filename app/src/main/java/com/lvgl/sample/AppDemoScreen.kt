@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import com.lvgl.android.ui.LvglPaint
+import com.lvgl.android.ui.LvglTextAlign
 import com.lvgl.android.ui.LvglUi
 
 /**
@@ -116,6 +118,32 @@ object AppDemoScreen {
                     progress(65, 100)
                     spacer(8)
                     arc(80, 100)
+                }
+                spacer(8)
+
+                /* Drawing shapes: the DSL's canvas proves a screen can be a
+                 * drawing, not only a stack of Material controls. */
+                column(card = true) {
+                    label(appContext.getString(R.string.app_demo_drawing_section), sizeDp = 12)
+                    spacer(4)
+                    canvas(widthDp = 260, heightDp = 150, id = "app_drawing") {
+                        circle(
+                            130f, 75f, 62f,
+                            fill = LvglPaint.Radial(0x8FBF6A, 0x4A6B2A, 130f, 55f, 62f),
+                        )
+                        polygon(
+                            points = listOf(130f, 22f, 137f, 75f, 130f, 88f, 123f, 75f),
+                            fill = LvglPaint.Linear(0xE8E8E8, 0x8A8A8A, 130f, 22f, 130f, 88f),
+                            pivotX = 130f, pivotY = 75f,
+                            id = "app_drawing_hand",
+                        )
+                        circle(130f, 75f, 7f, fill = LvglPaint.Solid(0xE8E8E8))
+                        text(
+                            appContext.getString(R.string.app_demo_drawing_caption),
+                            10f, 118f, sizeDp = 13, color = 0xE8E8E8,
+                            align = LvglTextAlign.CENTER, widthDp = 240,
+                        )
+                    }
                 }
                 spacer(8)
 
