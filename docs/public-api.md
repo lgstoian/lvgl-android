@@ -71,6 +71,9 @@ when true the screen has no status bar and no app bar, and its content is
 centred on both axes. That is what a watch face, a game board or a viewfinder
 needs, and the scaffold would inset it.
 
+`setFrameCallback(callback)` installs a per-frame callback (see
+[LvglFrameCallback](#lvglframecallback)); passing `null` clears it.
+
 If `liblvgl_android.so` cannot be loaded, `initialize()` records the reason in
 `nativeLoadError` instead of crashing, so an app can show a friendly message.
 
@@ -83,6 +86,25 @@ out, never a partially written frame or document.
 ```kotlin
 LvglEngine.instance.setStatusText("Ready")
 ```
+
+### `LvglFrameCallback`
+
+Receives one callback per rendered frame, on the LVGL render thread, with the
+real frame delta in milliseconds. Motion driven from it is frame-rate
+independent, and it is phase-aligned with the frame it animates — unlike a Kotlin
+`Handler` or `Choreographer` loop, which drifts and keeps running when nothing is
+on screen.
+
+```kotlin
+LvglEngine.instance.setFrameCallback { deltaMs ->
+    LvglUi.updateNode(1000, "second", rotationDeg = seconds * 6f)
+}
+```
+
+The callback is on the path that draws the next frame, so it must return
+promptly; marshal Android view work to the UI thread. Installing it is also what
+enables `LvglPerformanceMonitor`'s frame statistics, whose sink the engine's
+bridge drives before the app callback.
 
 ### `LvglEngine.ScreenNavigator` (interface)
 

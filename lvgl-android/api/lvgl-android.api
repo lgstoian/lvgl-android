@@ -291,6 +291,7 @@ public final class com/lvgl/android/engine/LvglEngine {
 	public final fun resume ()V
 	public final fun setBatteryLevel (IZ)V
 	public final fun setDeviceInfo (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun setFrameCallback (Lcom/lvgl/android/engine/LvglFrameCallback;)V
 	public final fun setLauncherAppListener (Lcom/lvgl/android/launcher/LauncherAppListener;)V
 	public final fun setLauncherApps ([Ljava/lang/String;[Ljava/lang/String;)V
 	public final fun setScreen (I)V
@@ -320,6 +321,10 @@ public final class com/lvgl/android/engine/LvglEngine$ScreenNavigator$DefaultImp
 	public static fun setBrightness (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;F)V
 	public static fun setVolumePercent (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;I)V
 	public static fun toggleDarkMode (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;)V
+}
+
+public abstract interface class com/lvgl/android/engine/LvglFrameCallback {
+	public abstract fun onFrame (F)V
 }
 
 public abstract class com/lvgl/android/game/LvglGameActivity : com/lvgl/android/activity/LvglActivity {

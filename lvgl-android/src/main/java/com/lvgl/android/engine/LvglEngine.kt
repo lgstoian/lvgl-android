@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.Surface
 import com.lvgl.android.launcher.LauncherAppListener
 import com.lvgl.android.motion.LvglMotionConfig
+import com.lvgl.android.perf.LvglPerformanceMonitor
 import com.lvgl.android.ui.LvglUiEventReceiver
 
 /**
@@ -93,6 +94,7 @@ class LvglEngine private constructor() {
         registeredScreens.values.forEach {
             nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.fullBleed, it.json)
         }
+        if (frameListener != null) nativeSetFrameCallback(nativeHandle, frameBridge)
     }
 
     /**
@@ -335,6 +337,45 @@ class LvglEngine private constructor() {
         if (nativeHandle != 0L) nativeUpdateNode(nativeHandle, screenId, nodeId, json)
     }
 
+    /** The app's per-frame callback, or null when none is installed. */
+    @Volatile
+    private var frameListener: LvglFrameCallback? = null
+
+    /**
+     * Bridges the native frame to the app callback and to
+     * [LvglPerformanceMonitor], which is documented to be driven from the render
+     * thread.
+     */
+    private val frameBridge = LvglFrameCallback { deltaMs ->
+        LvglPerformanceMonitor.onFrameRendered()
+        frameListener?.onFrame(deltaMs)
+    }
+
+    /**
+     * Installs a callback that runs once per rendered frame, or clears it with
+     * `null`.
+     *
+     * The callback runs on the LVGL render thread and receives the real frame
+     * delta in milliseconds, so motion driven from it is frame-rate
+     * independent. It is on the path that draws the next frame, so it must
+     * return promptly.
+     *
+     * ```kotlin
+     * LvglEngine.instance.setFrameCallback { deltaMs ->
+     *     LvglUi.updateNode(1000, "second", rotationDeg = seconds * 6f)
+     * }
+     * ```
+     *
+     * Install it once, outside the callback: re-registering every frame would
+     * churn a JNI global reference per frame.
+     */
+    fun setFrameCallback(callback: LvglFrameCallback?) {
+        frameListener = callback
+        if (nativeHandle != 0L) {
+            nativeSetFrameCallback(nativeHandle, if (callback != null) frameBridge else null)
+        }
+    }
+
     /**
      * Pushes the installed-app list to the native launcher grid. Labels are the
      * visible names; packages are used when an app is tapped.
@@ -456,6 +497,7 @@ class LvglEngine private constructor() {
     private external fun nativeSetLauncherApps(handle: Long, labels: Array<String>, packages: Array<String>)
     private external fun nativeSetLauncherListener(handle: Long, listener: LauncherAppListener?)
     private external fun nativeSetUiListener(handle: Long, listener: LvglUiEventReceiver?)
+    private external fun nativeSetFrameCallback(handle: Long, listener: LvglFrameCallback?)
 
     /**
      * Process-wide engine singleton. Safe to access from any thread; the native

@@ -456,6 +456,10 @@ static void apply_motion_path_to_transitions(lv_obj_t* obj) {
     }
 }
 
+/* Dispatched once per rendered frame from the LVGL thread; defined with the
+ * other native->Kotlin bridges, after the JNI plumbing it needs. */
+static void dispatch_frame(float delta_ms);
+
 static void lvgl_thread_func(Engine* engine) {
     LOGI("LVGL thread started");
     /* Small delay to let the surface settle before the first frame. */
@@ -561,6 +565,11 @@ static void lvgl_thread_func(Engine* engine) {
         if (dt <= 0.0f) dt = 0.001f;
         if (dt > 0.1f) dt = 0.1f;   /* clamp after a long stall (e.g. ANR) */
         lvgl_anim::Engine::instance().tick(dt);
+
+        /* One Kotlin callback per rendered frame, on this thread. The delta is
+         * the real frame time, so anything driven from it (a sweeping hand, a
+         * gauge needle) is frame-rate independent. */
+        dispatch_frame(dt * 1000.0f);
 
         /* Advance by exactly one interval. If a frame overran, drop the missed
          * deadlines instead of catching up with a burst (capped catch-up). */
@@ -768,9 +777,20 @@ struct LauncherCallback {
     }
 };
 
+struct FrameCallback {
+    jobject ref = nullptr;
+    jmethodID onFrame = nullptr;
+    ~FrameCallback() {
+        if (ref) {
+            if (JNIEnv* e = jniEnv()) e->DeleteGlobalRef(ref);
+        }
+    }
+};
+
 static std::shared_ptr<NavCallback> g_navCallback;
 static std::shared_ptr<UiCallback> g_uiCallback;
 static std::shared_ptr<LauncherCallback> g_launcherCallback;
+static std::shared_ptr<FrameCallback> g_frameCallback;
 
 JNIEXPORT jint JNICALL
 JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
@@ -870,6 +890,7 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDestroy(JNIEnv* /*env*/, jobject /
         g_navCallback.reset();
         g_uiCallback.reset();
         g_launcherCallback.reset();
+        g_frameCallback.reset();
     }
     lv_deinit();
     /* Every LVGL object is gone, so the drawing resources the last screen handed
@@ -1767,9 +1788,62 @@ static void set_ui_listener(JNIEnv* env, jobject listener) {
     }
 }
 
+/*
+ * Per-frame callback. The listener is a LvglFrameCallback whose onFrame method
+ * takes the real frame delta in milliseconds. It runs on the LVGL render
+ * thread, so a callback must return promptly: it is on the path that draws the
+ * next frame.
+ */
+static void set_frame_callback(JNIEnv* env, jobject listener) {
+    auto next = std::make_shared<FrameCallback>();
+    if (listener) {
+        next->ref = env->NewGlobalRef(listener);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            next->ref = nullptr;
+        }
+    }
+    if (next->ref) {
+        jclass cls = env->GetObjectClass(next->ref);
+        if (!cls || env->ExceptionCheck()) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        } else {
+            next->onFrame = env->GetMethodID(cls, "onFrame", "(F)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_jniMutex);
+        g_frameCallback = std::move(next);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_lvgl_android_engine_LvglEngine_nativeSetFrameCallback(JNIEnv* env, jobject /*thiz*/,
+                                                               jlong handle, jobject listener) {
+    auto* engine = fromHandle(handle);
+    if (!engine) return;
+    set_frame_callback(env, listener);
+}
+
 } /* extern "C" */
 
 namespace lvgl_android {
+
+/* Called from the render loop once per frame. A listener replaced mid-dispatch
+ * stays alive until the call returns, because the shared_ptr snapshot holds it. */
+void dispatch_frame(float delta_ms) {
+    std::shared_ptr<FrameCallback> cb;
+    {
+        std::lock_guard<std::mutex> lock(g_jniMutex);
+        cb = g_frameCallback;
+    }
+    if (!cb || !cb->ref || !cb->onFrame) return;
+    JNIEnv* env = jniEnv();
+    if (!env) return;
+    env->CallVoidMethod(cb->ref, cb->onFrame, static_cast<jfloat>(delta_ms));
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
 
 /* Defined outside extern "C" so it matches the C++ declaration in demo_ui.h;
  * the JNI listener state above is file-static and therefore reachable. */

@@ -817,6 +817,40 @@
         "Do not call ui_release_draw_resources() before lv_obj_clean() has destroyed the old screen."
       ],
       "ai_hint": "If a shape is invisible, check the fill is not transparent and that a gradient has an opaque background; if a rotated shape is cut off, check its pivot is inside its bounds."
+    },
+    {
+      "id": "BC-040",
+      "title": "The per-frame callback is a render-thread JNI bridge, not a Kotlin timer",
+      "decision": "LvglEngine.setFrameCallback installs a LvglFrameCallback whose onFrame(deltaMs) the render thread calls once per frame, immediately after the animation engine ticks. The engine's bridge also drives LvglPerformanceMonitor.onFrameRendered(), which is documented to need a render-thread caller. The listener is held as a JNI global reference under g_jniMutex and dispatched through a shared_ptr snapshot, like the navigation, UI and launcher bridges.",
+      "rationale": "A sweeping hand or a gauge needle needs a frame-accurate tick. A Kotlin Handler or Choreographer loop drifts against the render thread, burns battery when nothing is on screen, and cannot be phase-aligned with the frame it is animating. The delta is measured on the same monotonic clock that paces the render loop, so motion is frame-rate independent, and it is clamped to 100 ms so a stall cannot make motion jump.",
+      "consequences": [
+        "Motion driven from the callback advances by real elapsed time, so it looks the same at 60 Hz and at 120 Hz.",
+        "The callback runs on the render thread and must return promptly; it is on the path that draws the next frame.",
+        "Installing the callback is what enables the performance monitor's frame statistics.",
+        "The callback is replayed after engine re-initialization, like registered screens and listeners."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_port.cpp",
+        "lvgl-android/src/main/java/com/lvgl/android/engine/LvglEngine.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/engine/LvglFrameCallback.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/perf/LvglPerformanceMonitor.kt"
+      ],
+      "symbols": [
+        "dispatch_frame",
+        "set_frame_callback",
+        "nativeSetFrameCallback",
+        "LvglFrameCallback",
+        "setFrameCallback",
+        "frameBridge"
+      ],
+      "see_also": ["BC-004", "BC-038"],
+      "do_not": [
+        "Do not drive animation from a Kotlin timer when the frame callback is available.",
+        "Do not block in the callback or touch Android views from it; marshal to the UI thread.",
+        "Do not re-install the callback per frame; that churns a JNI global reference every frame.",
+        "Do not use the 32-bit LVGL tick as the delta; use the monotonic frame time."
+      ],
+      "ai_hint": "If motion is jerky or drifts, check whether it is driven by a Kotlin timer instead of the frame callback, and whether the callback is doing work that belongs on the UI thread."
     }
   ]
 }

@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   board or a viewfinder.
 - `LvglUi.screenJson(id)` returns a registered screen's JSON wire format, so an
   app can feed its own screen to the host-side renderer.
+- `LvglEngine.setFrameCallback(LvglFrameCallback)` and the `LvglFrameCallback`
+  fun interface: one callback per rendered frame on the render thread, with the
+  real frame delta in milliseconds. This is the frame-accurate tick a sweeping
+  hand or a gauge needle needs, and it replaces the "expected native bridge
+  shape" that `LvglPerformanceMonitor` documented but which did not exist. The
+  engine's bridge now also drives `LvglPerformanceMonitor.onFrameRendered()`.
 - Host-side offscreen renderer: `native-tests` now also builds `lvgl_render`,
   which renders a built-in screen or an app-screen JSON tree to a PNG. It is
   the design loop for screens that are slow to iterate on a device, and it
