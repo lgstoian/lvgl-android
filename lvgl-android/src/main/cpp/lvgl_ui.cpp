@@ -18,6 +18,8 @@
 #include "demo_ui.h"
 
 #include <android/log.h>
+#include <cfloat>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -91,6 +93,7 @@ struct JsonValue {
     Type type = Null;
     bool b = false;
     long num = 0;
+    double d = 0;
     std::string str;
     std::vector<JsonValue> arr;
     std::map<std::string, JsonValue> obj;
@@ -101,11 +104,40 @@ struct JsonValue {
         return it == obj.end() ? nullValue : it->second;
     }
     long asInt(long def = 0) const { return type == Number ? num : def; }
+    /* Drawing geometry is fractional, so numbers carry a double as well as the
+     * integer form the widget properties use. */
+    float asFloat(float def = 0.f) const {
+        return type == Number ? static_cast<float>(d) : def;
+    }
     bool asBool(bool def = false) const { return type == Bool ? b : def; }
     std::string asString(const char* def = "") const {
         return type == String ? str : def;
     }
 };
+
+/* -------------------------------------------------------------------------- */
+/* Drawing resource pool                                                      */
+/* -------------------------------------------------------------------------- */
+
+/* LVGL stores the descriptor passed to lv_obj_set_style_bg_grad() by pointer,
+ * not by value - the generated accessor says "the pointed instance must exist
+ * while Widget is alive" - and a polygon's pixels live in a draw buffer the
+ * canvas does not free. Both are owned here and released once the screen that
+ * created them has been destroyed, which keeps them bounded across rebuilds.
+ * @invariant every allocation below outlives the objects that reference it
+ */
+static std::vector<lv_grad_dsc_t*> g_gradients;
+static std::vector<lv_draw_buf_t*> g_draw_bufs;
+static std::vector<lv_point_precise_t*> g_point_arrays;
+
+void ui_release_draw_resources() {
+    for (lv_grad_dsc_t* g : g_gradients) lv_free(g);
+    g_gradients.clear();
+    for (lv_draw_buf_t* b : g_draw_bufs) lv_draw_buf_destroy(b);
+    g_draw_bufs.clear();
+    for (lv_point_precise_t* p : g_point_arrays) lv_free(p);
+    g_point_arrays.clear();
+}
 
 namespace {
 
@@ -217,6 +249,7 @@ struct JsonParser {
                 i++;
             }
             v.num = strtol(s.substr(start, i - start).c_str(), nullptr, 10);
+            v.d   = strtod(s.substr(start, i - start).c_str(), nullptr);
         }
         return v;
     }
@@ -263,6 +296,540 @@ static void ui_node_event(lv_event_t* e) {
     }
     if (type.empty()) return;
     ui_emit_event(g_currentAppScreen, it->second.c_str(), type.c_str(), value);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Drawing shapes                                                             */
+/* -------------------------------------------------------------------------- */
+
+/* Canvas dp -> px. Unlike ui_dpx() this keeps fractional dp and may return 0:
+ * a shape's own geometry is not required to be at least one pixel. */
+static int shape_px(float dp) {
+    const int dpi = ui_dpi() > 0 ? ui_dpi() : 160;
+    return static_cast<int>(std::lround(dp * static_cast<float>(dpi) / 160.0f));
+}
+
+static lv_grad_dsc_t* own_gradient() {
+    lv_grad_dsc_t* g = static_cast<lv_grad_dsc_t*>(lv_malloc(sizeof(lv_grad_dsc_t)));
+    if (!g) return nullptr;
+    lv_memzero(g, sizeof(*g));
+    g_gradients.push_back(g);
+    return g;
+}
+
+/* A plain, non-interactive object placed by absolute canvas coordinates. */
+static lv_obj_t* shape_obj(lv_obj_t* parent, int x, int y, int w, int h) {
+    lv_obj_t* o = lv_obj_create(parent);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_pad_all(o, 0, 0);
+    lv_obj_set_style_border_width(o, 0, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+    ui_decorative(o);
+    return o;
+}
+
+/* Applies a fill paint to an object's background.
+ *
+ * Gradient geometry arrives in canvas dp, but LVGL resolves a gradient in the
+ * object's own coordinate space, so the shape's origin is subtracted. */
+static void apply_fill(lv_obj_t* obj, const JsonValue& fill, int origin_x, int origin_y,
+                       int box_w, int box_h) {
+    if (fill.type != JsonValue::Object) {
+        lv_obj_set_style_bg_opa(obj, LV_OPA_TRANSP, 0);
+        return;
+    }
+
+    const std::string kind = fill.get("k").asString("solid");
+    const lv_color_t a = to_lv_color(static_cast<int>(fill.get("a").asInt(0)));
+
+    if (kind == "solid") {
+        lv_obj_set_style_bg_color(obj, a, 0);
+        lv_obj_set_style_bg_opa(obj, static_cast<lv_opa_t>(fill.get("o").asInt(255)), 0);
+        return;
+    }
+
+    lv_grad_dsc_t* grad = own_gradient();
+    if (!grad) {
+        lv_obj_set_style_bg_color(obj, a, 0);
+        return;
+    }
+    /* Two stops is LVGL's default maximum and is all a dial needs: centre to
+     * edge for the dial disc, facet to facet for a hand. */
+    const lv_color_t stops[2] = { a, to_lv_color(static_cast<int>(fill.get("b").asInt(0))) };
+    const lv_opa_t opas[2] = { LV_OPA_COVER, LV_OPA_COVER };
+    lv_grad_init_stops(grad, stops, opas, nullptr, 2);
+    /* shape_obj() starts every shape fully transparent, so the gradient needs
+     * an opaque background to be drawn into. */
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+
+    if (kind == "radial") {
+        const int cx = shape_px(fill.get("cx").asFloat()) - origin_x;
+        const int cy = shape_px(fill.get("cy").asFloat()) - origin_y;
+        const int r  = shape_px(fill.get("r").asFloat());
+        lv_grad_radial_init(grad, cx, cy, cx + r, cy, LV_GRAD_EXTEND_PAD);
+    } else {
+        /* Without explicit endpoints the gradient runs left to right across the
+         * shape, which is what a flat metallic fill wants. */
+        const int x1 = fill.get("x1").type == JsonValue::Number
+                           ? shape_px(fill.get("x1").asFloat()) - origin_x : 0;
+        const int y1 = fill.get("y1").type == JsonValue::Number
+                           ? shape_px(fill.get("y1").asFloat()) - origin_y : box_h / 2;
+        const int x2 = fill.get("x2").type == JsonValue::Number
+                           ? shape_px(fill.get("x2").asFloat()) - origin_x : box_w;
+        const int y2 = fill.get("y2").type == JsonValue::Number
+                           ? shape_px(fill.get("y2").asFloat()) - origin_y : box_h / 2;
+        lv_grad_linear_init(grad, x1, y1, x2, y2, LV_GRAD_EXTEND_PAD);
+    }
+    lv_obj_set_style_bg_grad(obj, grad, 0);
+}
+
+/* Applies a stroke colour and width to an object's border. */
+static void apply_stroke(lv_obj_t* obj, const JsonValue& node) {
+    const JsonValue& stroke = node.get("stroke");
+    if (stroke.type != JsonValue::Number) return;
+    lv_obj_set_style_border_width(obj, shape_px(node.get("sw").asFloat(1)), 0);
+    lv_obj_set_style_border_color(obj, to_lv_color(static_cast<int>(stroke.asInt(0))), 0);
+    lv_obj_set_style_border_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_side(obj, LV_BORDER_SIDE_FULL, 0);
+}
+
+/* Applies rotation, scale and pivot.
+ *
+ * The pivot arrives in canvas dp and LVGL wants it relative to the object's own
+ * top-left corner. The position set by lv_obj_set_pos() is readable through the
+ * x/y style properties, so this is correct at build time as well as on update,
+ * before the first layout pass has run.
+ *
+ * @trap The pivot must lie inside the shape's own bounds. LVGL renders a
+ *       rotated object into a layer sized to that object, so a pivot far
+ *       outside it clips the rotated result.
+ */
+static void apply_transform(lv_obj_t* obj, const JsonValue& v) {
+    const JsonValue& rot = v.get("rot");
+    if (rot.type == JsonValue::Number) {
+        lv_obj_set_style_transform_rotation(
+            obj, static_cast<int32_t>(std::lround(rot.asFloat() * 10.0f)), 0);
+    }
+    const JsonValue& scale = v.get("scale");
+    if (scale.type == JsonValue::Number) {
+        const int32_t s = static_cast<int32_t>(std::lround(scale.asFloat() * 256.0f));
+        lv_obj_set_style_transform_scale_x(obj, s, 0);
+        lv_obj_set_style_transform_scale_y(obj, s, 0);
+    }
+    const JsonValue& px = v.get("px");
+    if (px.type == JsonValue::Number) {
+        lv_obj_set_style_transform_pivot_x(
+            obj, shape_px(px.asFloat()) - lv_obj_get_style_x(obj, LV_PART_MAIN), 0);
+    }
+    const JsonValue& py = v.get("py");
+    if (py.type == JsonValue::Number) {
+        lv_obj_set_style_transform_pivot_y(
+            obj, shape_px(py.asFloat()) - lv_obj_get_style_y(obj, LV_PART_MAIN), 0);
+    }
+}
+
+/* ---- Polygon rasteriser -------------------------------------------------- */
+/*
+ * LVGL's own vector engine is optional and needs ThorVG, which is ~840 KB of
+ * source across 137 files. That is out of proportion for the handful of small
+ * filled shapes a dial uses, and it would spend the framework's size budget
+ * (ADR-015) on every app that links it. Polygons are therefore rasterised here:
+ * a scanline fill with 4x4 supersampling written straight into an ARGB8888
+ * draw buffer.
+ *
+ * The result is a canvas, and a canvas is an lv_image subclass, so a rasterised
+ * shape rotates and scales like any other object and its pixels are computed
+ * once at build time instead of on every frame.
+ *
+ * @breadcrumb BC-039
+ */
+
+/* Even-odd rule. The polygons involved are small (a hand, an index, an arc
+ * band), so the per-subsample cost is irrelevant next to the one-off
+ * rasterisation. */
+static bool point_in_polygon(const float* pts, int count, float x, float y) {
+    bool inside = false;
+    for (int i = 0, j = count - 1; i < count; j = i++) {
+        const float xi = pts[i * 2];
+        const float yi = pts[i * 2 + 1];
+        const float xj = pts[j * 2];
+        const float yj = pts[j * 2 + 1];
+        if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/* A resolved fill paint, so the per-pixel loop never touches the JSON tree. */
+struct FillSpec {
+    bool         gradient = false;
+    bool         radial   = false;
+    lv_color32_t from     = {0, 0, 0, 255};
+    lv_color32_t to       = {0, 0, 0, 255};
+    float        x1 = 0, y1 = 0, x2 = 1, y2 = 0;
+};
+
+static lv_color32_t color32_of(int rgb, int opa) {
+    const lv_color_t c = to_lv_color(rgb);
+    lv_color32_t out;
+    out.red   = c.red;
+    out.green = c.green;
+    out.blue  = c.blue;
+    out.alpha = static_cast<uint8_t>(opa < 0 ? 0 : (opa > 255 ? 255 : opa));
+    return out;
+}
+
+static FillSpec resolve_fill(const JsonValue& fill) {
+    FillSpec spec;
+    if (fill.type != JsonValue::Object) return spec;
+    const std::string kind = fill.get("k").asString("solid");
+    spec.from = color32_of(static_cast<int>(fill.get("a").asInt(0)),
+                           static_cast<int>(fill.get("o").asInt(255)));
+    if (kind == "solid") return spec;
+
+    spec.gradient = true;
+    spec.radial   = (kind == "radial");
+    spec.to       = color32_of(static_cast<int>(fill.get("b").asInt(0)), 255);
+    if (spec.radial) {
+        spec.x1 = fill.get("cx").asFloat();
+        spec.y1 = fill.get("cy").asFloat();
+        spec.x2 = fill.get("r").asFloat();
+        if (spec.x2 <= 0.f) spec.x2 = 1.f;
+    } else {
+        spec.x1 = fill.get("x1").asFloat();
+        spec.y1 = fill.get("y1").asFloat();
+        spec.x2 = fill.get("x2").asFloat();
+        spec.y2 = fill.get("y2").asFloat();
+    }
+    return spec;
+}
+
+/* Colour of the fill at a point, in buffer pixels. */
+static lv_color32_t sample_fill(const FillSpec& spec, float x, float y) {
+    if (!spec.gradient) return spec.from;
+
+    float t;
+    if (spec.radial) {
+        const float dx = x - spec.x1;
+        const float dy = y - spec.y1;
+        t = std::sqrt(dx * dx + dy * dy) / spec.x2;
+    } else {
+        const float dx = spec.x2 - spec.x1;
+        const float dy = spec.y2 - spec.y1;
+        const float len2 = dx * dx + dy * dy;
+        t = len2 > 0.f ? ((x - spec.x1) * dx + (y - spec.y1) * dy) / len2 : 0.f;
+    }
+    t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
+
+    lv_color32_t out;
+    out.red   = static_cast<uint8_t>(spec.from.red   + (spec.to.red   - spec.from.red)   * t);
+    out.green = static_cast<uint8_t>(spec.from.green + (spec.to.green - spec.from.green) * t);
+    out.blue  = static_cast<uint8_t>(spec.from.blue  + (spec.to.blue  - spec.from.blue)  * t);
+    out.alpha = static_cast<uint8_t>(spec.from.alpha + (spec.to.alpha - spec.from.alpha) * t);
+    return out;
+}
+
+/* Fills a polygon into an ARGB8888 draw buffer with 4x4 supersampling. */
+static void rasterize_polygon(lv_draw_buf_t* buf, const float* pts, int count,
+                              const FillSpec& spec) {
+    if (!buf || !buf->data || count < 3) return;
+    const int w = static_cast<int>(buf->header.w);
+    const int h = static_cast<int>(buf->header.h);
+    const int stride = static_cast<int>(buf->header.stride);
+    uint8_t* pixels = static_cast<uint8_t*>(buf->data);
+
+    for (int y = 0; y < h; ++y) {
+        uint8_t* row = pixels + static_cast<size_t>(y) * stride;
+        for (int x = 0; x < w; ++x) {
+            int hits = 0;
+            for (int sy = 0; sy < 4; ++sy) {
+                const float py = y + (sy + 0.5f) * 0.25f;
+                for (int sx = 0; sx < 4; ++sx) {
+                    if (point_in_polygon(pts, count, x + (sx + 0.5f) * 0.25f, py)) ++hits;
+                }
+            }
+            if (hits == 0) continue;
+            lv_color32_t c = sample_fill(spec, x + 0.5f, y + 0.5f);
+            /* Coverage scales the alpha, which is what smooths the edge. */
+            c.alpha = static_cast<uint8_t>((c.alpha * hits + 8) / 16);
+            uint8_t* p = row + static_cast<size_t>(x) * 4;
+            p[0] = c.blue;
+            p[1] = c.green;
+            p[2] = c.red;
+            p[3] = c.alpha;
+        }
+    }
+}
+
+/* A canvas of the given size at the given position, with a cleared ARGB8888
+ * buffer handed back so the caller can rasterise into it before the canvas is
+ * pointed at it. */
+static lv_obj_t* shape_canvas(lv_obj_t* parent, int origin_x, int origin_y, int w, int h,
+                              lv_draw_buf_t** out_buf) {
+    *out_buf = nullptr;
+    lv_obj_t* canvas = lv_canvas_create(parent);
+    lv_obj_set_pos(canvas, origin_x, origin_y);
+    lv_obj_set_size(canvas, w, h);
+    ui_decorative(canvas);
+
+    lv_draw_buf_t* buf = lv_draw_buf_create(w, h, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!buf) {
+        lv_obj_delete(canvas);
+        return nullptr;
+    }
+    g_draw_bufs.push_back(buf);
+    lv_memzero(buf->data, buf->data_size);
+    *out_buf = buf;
+    return canvas;
+}
+
+/* Bounds of a flat point list, in the list's own units. */
+static void points_bounds(const std::vector<float>& pts, float& min_x, float& min_y,
+                          float& max_x, float& max_y) {
+    min_x = min_y = FLT_MAX;
+    max_x = max_y = -FLT_MAX;
+    for (size_t i = 0; i + 1 < pts.size(); i += 2) {
+        if (pts[i] < min_x) min_x = pts[i];
+        if (pts[i] > max_x) max_x = pts[i];
+        if (pts[i + 1] < min_y) min_y = pts[i + 1];
+        if (pts[i + 1] > max_y) max_y = pts[i + 1];
+    }
+}
+
+/* Re-expresses canvas dp points in the shape's own buffer pixels. */
+static void to_buffer_pixels(std::vector<float>& pts, int origin_x, int origin_y) {
+    for (size_t i = 0; i + 1 < pts.size(); i += 2) {
+        pts[i]     = static_cast<float>(shape_px(pts[i]) - origin_x);
+        pts[i + 1] = static_cast<float>(shape_px(pts[i + 1]) - origin_y);
+    }
+}
+
+static lv_obj_t* build_polygon(const JsonValue& node, lv_obj_t* parent) {
+    const JsonValue& src = node.get("points");
+    if (src.type != JsonValue::Array || src.arr.size() < 6) return nullptr;
+
+    std::vector<float> pts;
+    pts.reserve(src.arr.size());
+    for (const auto& v : src.arr) pts.push_back(v.asFloat());
+
+    float min_x, min_y, max_x, max_y;
+    points_bounds(pts, min_x, min_y, max_x, max_y);
+
+    const int origin_x = shape_px(min_x);
+    const int origin_y = shape_px(min_y);
+    const int w = shape_px(max_x) - origin_x;
+    const int h = shape_px(max_y) - origin_y;
+    if (w <= 0 || h <= 0) return nullptr;
+
+    lv_draw_buf_t* buf = nullptr;
+    lv_obj_t* canvas = shape_canvas(parent, origin_x, origin_y, w, h, &buf);
+    if (!canvas) return nullptr;
+
+    to_buffer_pixels(pts, origin_x, origin_y);
+    rasterize_polygon(buf, pts.data(), static_cast<int>(pts.size() / 2),
+                      resolve_fill(node.get("fill")));
+    lv_canvas_set_draw_buf(canvas, buf);
+
+    apply_transform(canvas, node);
+    return canvas;
+}
+
+/* An arc drawn as a filled band: the outer arc forward, the inner arc back,
+ * closed with a semicircular cap at each end when rounded. */
+static lv_obj_t* build_arcshape(const JsonValue& node, lv_obj_t* parent) {
+    const float cx    = node.get("cx").asFloat();
+    const float cy    = node.get("cy").asFloat();
+    const float r     = node.get("r").asFloat();
+    const float start = node.get("start").asFloat();
+    const float sweep = node.get("sweep").asFloat();
+    const float width = node.get("sw").asFloat(2);
+    if (r <= 0.f || sweep == 0.f) return nullptr;
+
+    const float half  = width / 2.f;
+    const float outer = r + half;
+    const float inner = r - half > 0.0001f ? r - half : 0.0001f;
+    const bool rounded = node.get("rounded").asBool();
+
+    /* Sample count scales with the sweep, so a full ring stays smooth without
+     * wasting points on a short arc. */
+    const int steps = static_cast<int>(std::fabs(sweep) / 3.f) + 2;
+    const float end_angle = start + sweep;
+    const float end_x = cx + r * std::cos(end_angle * 0.0174532925f);
+    const float end_y = cy + r * std::sin(end_angle * 0.0174532925f);
+    const float start_x = cx + r * std::cos(start * 0.0174532925f);
+    const float start_y = cy + r * std::sin(start * 0.0174532925f);
+
+    std::vector<float> pts;
+    pts.reserve(static_cast<size_t>(steps) * 4 + 24);
+    auto add = [&pts](float angle_deg, float radius, float ccx, float ccy) {
+        const float a = angle_deg * 0.0174532925f;
+        pts.push_back(ccx + radius * std::cos(a));
+        pts.push_back(ccy + radius * std::sin(a));
+    };
+
+    for (int i = 0; i <= steps; ++i) {
+        add(start + sweep * static_cast<float>(i) / steps, outer, cx, cy);
+    }
+    if (rounded) {
+        const float dir = sweep > 0.f ? 1.f : -1.f;
+        for (int i = 1; i < 8; ++i) {
+            add(end_angle + dir * 90.f * static_cast<float>(i) / 8.f, half, end_x, end_y);
+        }
+    }
+    for (int i = steps; i >= 0; --i) {
+        add(start + sweep * static_cast<float>(i) / steps, inner, cx, cy);
+    }
+    if (rounded) {
+        const float dir = sweep > 0.f ? -1.f : 1.f;
+        for (int i = 1; i < 8; ++i) {
+            add(start + dir * 90.f * static_cast<float>(i) / 8.f, half, start_x, start_y);
+        }
+    }
+
+    float min_x, min_y, max_x, max_y;
+    points_bounds(pts, min_x, min_y, max_x, max_y);
+    const int origin_x = shape_px(min_x);
+    const int origin_y = shape_px(min_y);
+    const int w = shape_px(max_x) - origin_x;
+    const int h = shape_px(max_y) - origin_y;
+    if (w <= 0 || h <= 0) return nullptr;
+
+    lv_draw_buf_t* buf = nullptr;
+    lv_obj_t* canvas = shape_canvas(parent, origin_x, origin_y, w, h, &buf);
+    if (!canvas) return nullptr;
+
+    to_buffer_pixels(pts, origin_x, origin_y);
+    /* A stroke is a filled band, so the arc's colour is the band's fill. */
+    rasterize_polygon(buf, pts.data(), static_cast<int>(pts.size() / 2),
+                      FillSpec{false, false,
+                               color32_of(static_cast<int>(node.get("c").asInt(0)), 255),
+                               color32_of(0, 255), 0, 0, 1, 0});
+    lv_canvas_set_draw_buf(canvas, buf);
+
+    apply_transform(canvas, node);
+    return canvas;
+}
+
+/* ---- Widget-backed shapes ------------------------------------------------ */
+
+static lv_obj_t* build_circle(const JsonValue& node, lv_obj_t* parent) {
+    const int cx = shape_px(node.get("cx").asFloat());
+    const int cy = shape_px(node.get("cy").asFloat());
+    const int d  = shape_px(node.get("r").asFloat()) * 2;
+    if (d <= 0) return nullptr;
+    lv_obj_t* o = shape_obj(parent, cx - d / 2, cy - d / 2, d, d);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    apply_fill(o, node.get("fill"), cx - d / 2, cy - d / 2, d, d);
+    apply_stroke(o, node);
+    apply_transform(o, node);
+    return o;
+}
+
+static lv_obj_t* build_rect(const JsonValue& node, lv_obj_t* parent) {
+    const int x = shape_px(node.get("x").asFloat());
+    const int y = shape_px(node.get("y").asFloat());
+    const int w = shape_px(node.get("w").asFloat());
+    const int h = shape_px(node.get("h").asFloat());
+    if (w <= 0 || h <= 0) return nullptr;
+    lv_obj_t* o = shape_obj(parent, x, y, w, h);
+    const float radius = node.get("radius").asFloat();
+    if (radius > 0.f) lv_obj_set_style_radius(o, shape_px(radius), 0);
+    apply_fill(o, node.get("fill"), x, y, w, h);
+    apply_stroke(o, node);
+    apply_transform(o, node);
+    return o;
+}
+
+static lv_obj_t* build_line(const JsonValue& node, lv_obj_t* parent) {
+    const int x1 = shape_px(node.get("x1").asFloat());
+    const int y1 = shape_px(node.get("y1").asFloat());
+    const int x2 = shape_px(node.get("x2").asFloat());
+    const int y2 = shape_px(node.get("y2").asFloat());
+    const int origin_x = x1 < x2 ? x1 : x2;
+    const int origin_y = y1 < y2 ? y1 : y2;
+
+    lv_obj_t* o = lv_line_create(parent);
+    lv_obj_set_pos(o, origin_x, origin_y);
+    ui_decorative(o);
+
+    /* lv_line_set_points() keeps the caller's array rather than copying it, so
+     * the points are owned by the draw-resource pool and outlive the object. */
+    lv_point_precise_t* points =
+        static_cast<lv_point_precise_t*>(lv_malloc(sizeof(lv_point_precise_t) * 2));
+    if (!points) {
+        lv_obj_delete(o);
+        return nullptr;
+    }
+    g_point_arrays.push_back(points);
+    points[0].x = x1 - origin_x;
+    points[0].y = y1 - origin_y;
+    points[1].x = x2 - origin_x;
+    points[1].y = y2 - origin_y;
+    lv_line_set_points(o, points, 2);
+
+    lv_obj_set_style_line_width(o, shape_px(node.get("sw").asFloat(1)), 0);
+    lv_obj_set_style_line_color(o, to_lv_color(static_cast<int>(node.get("c").asInt(0))), 0);
+    lv_obj_set_style_line_rounded(o, node.get("rounded").asBool(), 0);
+    apply_transform(o, node);
+    return o;
+}
+
+static lv_obj_t* build_canvas_text(const JsonValue& node, lv_obj_t* parent) {
+    const int x = shape_px(node.get("x").asFloat());
+    const int y = shape_px(node.get("y").asFloat());
+    lv_obj_t* o = ui_make_label(parent, node.get("text").asString().c_str(),
+                                node.get("size").asInt(14),
+                                to_lv_color(static_cast<int>(node.get("c").asInt(0))));
+    lv_obj_set_pos(o, x, y);
+
+    const int box = shape_px(node.get("box").asInt(0));
+    const std::string align = node.get("align").asString("left");
+    if (box > 0) {
+        lv_obj_set_width(o, box);
+        lv_label_set_long_mode(o, LV_LABEL_LONG_MODE_CLIP);
+        lv_obj_set_style_text_align(o, align == "center" ? LV_TEXT_ALIGN_CENTER
+                                         : align == "right"  ? LV_TEXT_ALIGN_RIGHT
+                                                         : LV_TEXT_ALIGN_LEFT,
+                                    0);
+    }
+    apply_transform(o, node);
+    return o;
+}
+
+/* Builds one drawing shape. Returns nullptr when the node is malformed. */
+static lv_obj_t* build_shape(lv_obj_t* parent, const JsonValue& node, const std::string& type) {
+    if (type == "circle")  return build_circle(node, parent);
+    if (type == "rect")    return build_rect(node, parent);
+    if (type == "line")    return build_line(node, parent);
+    if (type == "text")    return build_canvas_text(node, parent);
+    if (type == "polygon") return build_polygon(node, parent);
+    if (type == "arcshape") return build_arcshape(node, parent);
+    return nullptr;
+}
+
+/* An absolute-coordinate drawing surface: no layout, no padding, no chrome. */
+static lv_obj_t* build_canvas(const JsonValue& node, lv_obj_t* parent) {
+    const int w = shape_px(node.get("w").asFloat());
+    const int h = shape_px(node.get("h").asFloat());
+    lv_obj_t* c = lv_obj_create(parent);
+    lv_obj_set_pos(c, 0, 0);
+    lv_obj_set_size(c, w > 0 ? w : 1, h > 0 ? h : 1);
+    lv_obj_set_style_pad_all(c, 0, 0);
+    lv_obj_set_style_border_width(c, 0, 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(c, 0, 0);
+    lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
+    ui_decorative(c);
+    if (node.get("clip").asBool()) {
+        lv_obj_set_style_clip_corner(c, true, 0);
+        lv_obj_set_style_radius(c, 0, 0);
+    }
+    /* Children are positioned by their own coordinates, so the canvas must not
+     * lay them out. This is the one container the UI kit leaves layout-free. */
+    lv_obj_set_layout(c, LV_LAYOUT_NONE);
+    return c;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -377,6 +944,13 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         obj = ui_make_spacer(parent, UI_SPACE_MD);
         lv_obj_set_size(obj, ui_dpx(node.get("size").asInt(16), ui_dpi()),
                         ui_dpx(node.get("size").asInt(16), ui_dpi()));
+    } else if (type == "canvas") {
+        obj = build_canvas(node, parent);
+        const JsonValue& children = node.get("children");
+        if (children.type == JsonValue::Array) build_children(children, obj);
+    } else {
+        /* Drawing shapes: circle, rect, line, arcshape, polygon, text. */
+        obj = build_shape(parent, node, type);
     }
 
     remember_id(obj, id);
@@ -427,6 +1001,16 @@ static void apply_update(lv_obj_t* obj, const JsonValue& v) {
     if (visible.type == JsonValue::Bool) {
         if (visible.b) lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
         else           lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    /* Drawing shapes only: rotate or rescale about the pivot set at build time.
+     * The pivot is re-derived from the object's own position, so an update does
+     * not need to carry it. */
+    if (v.get("rot").type == JsonValue::Number ||
+        v.get("scale").type == JsonValue::Number ||
+        v.get("px").type == JsonValue::Number ||
+        v.get("py").type == JsonValue::Number) {
+        apply_transform(obj, v);
     }
 }
 

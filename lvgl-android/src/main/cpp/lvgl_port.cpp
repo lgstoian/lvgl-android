@@ -872,6 +872,10 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDestroy(JNIEnv* /*env*/, jobject /
         g_launcherCallback.reset();
     }
     lv_deinit();
+    /* Every LVGL object is gone, so the drawing resources the last screen handed
+     * to LVGL by pointer (gradient descriptors, polygon buffers, line points)
+     * can be released. Without this the pool outlives the engine. */
+    ui_release_draw_resources();
     s_lvInitialized = false;
     delete engine;
     LOGI("Engine destroyed");

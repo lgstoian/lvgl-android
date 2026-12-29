@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Drawing shapes for app-defined screens. `LvglUiScope.canvas(w, h) { ... }`
+  gives absolute dp coordinates, and `CanvasScope` fills it with `circle`,
+  `rect`, `line`, `arc`, `polygon` and `text`. Every shape carries
+  `rotationDeg`, a `pivotX`/`pivotY` in canvas dp and a `scale`, so a hand,
+  needle or pointer can be rotated without rebuilding the screen:
+  `LvglUi.updateNode(screenId, nodeId, rotationDeg = ...)`.
+- `LvglPaint` (`Solid`, `Linear`, `Radial`) for shape fills.
+- `LvglUi.updateNode` accepts `rotationDeg`, `pivotX`, `pivotY` and `scale`.
+- Host-side offscreen renderer: `native-tests` now also builds `lvgl_render`,
+  which renders a built-in screen or an app-screen JSON tree to a PNG. It is
+  the design loop for screens that are slow to iterate on a device, and it
+  consumes the same wire format the Kotlin DSL produces.
+- Native regression test covering every drawing shape, including the
+  per-screen drawing resource pool.
+
+### Changed
+
+- `LvglUi.updateNode` gained `rotationDeg`, `pivotX`, `pivotY` and `scale`
+  parameters. The existing parameters keep their defaults, so Kotlin callers
+  are source-compatible, but the JVM signature changed: this is a
+  binary-incompatible change for already-compiled callers. The library is not
+  published to Maven yet, so nothing is affected in practice.
+- `LvglUi.updateNode`'s JSON patch is built by an internal `updateNodeJson` so
+  the wire keys are covered by a unit test.
+
 ## [1.3.3] - 2026-12-29
 
 LVGL updated to v9.6.1 and hardened from a two-device QA pass (a 1080x2392@480dpi

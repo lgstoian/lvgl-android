@@ -317,6 +317,13 @@ void ui_reset_app_screen();
 bool ui_build_app_screen(int screen_id, int dpi);
 void ui_update_node(int screen_id, const char* node_id, const char* json);
 
+/* Release the allocations a drawing shape handed to LVGL by pointer: gradient
+ * descriptors, polygon pixel buffers and lv_line point arrays. Called from
+ * make_screen() once the previous screen's objects are gone, so the pool stays
+ * bounded across rebuilds and nothing dangles.
+ * @invariant called after lv_obj_clean() and before the next screen is built */
+void ui_release_draw_resources();
+
 /* ---- Launcher app list ----------------------------------------------------
  * The Kotlin side collects the installed apps and pushes label/package pairs;
  * the launcher screen renders them as a tappable grid. A tap is reported

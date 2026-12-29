@@ -405,6 +405,67 @@ static void test_dialog_body_tap_does_not_dismiss() {
     CHECK(g_dialog_actions == 0);
 }
 
+/* Counts live objects of a class under root. */
+static int count_type(lv_obj_t* root, const lv_obj_class_t* cls) {
+    int n = 0;
+    const uint32_t count = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_t* child = lv_obj_get_child(root, i);
+        if (!child) continue;
+        if (lv_obj_check_type(child, cls)) ++n;
+        n += count_type(child, cls);
+    }
+    return n;
+}
+
+/*
+ * App-screen drawing shapes: every shape type builds, rebuilds and tears down
+ * cleanly, and the per-screen drawing resource pool is released on rebuild.
+ * The tracked allocator turns a leaked gradient descriptor, polygon buffer or
+ * line point array into a failure at lv_deinit().
+ */
+static void test_app_screen_drawing_shapes() {
+    static const char* kJson =
+        "[{\"id\":\"face\",\"t\":\"canvas\",\"w\":340,\"h\":340,\"children\":["
+        "{\"id\":\"dial\",\"t\":\"circle\",\"cx\":170,\"cy\":170,\"r\":160,"
+        "\"fill\":{\"k\":\"radial\",\"a\":9420650,\"b\":4877098,\"cx\":170,\"cy\":140,\"r\":200}},"
+        "{\"id\":\"ring\",\"t\":\"circle\",\"cx\":170,\"cy\":170,\"r\":156,\"stroke\":16777215,\"sw\":2},"
+        "{\"id\":\"box\",\"t\":\"rect\",\"x\":150,\"y\":150,\"w\":40,\"h\":14,\"radius\":3,"
+        "\"fill\":{\"k\":\"linear\",\"a\":16777215,\"b\":9079434,\"x1\":150,\"y1\":150,\"x2\":190,\"y2\":150}},"
+        "{\"id\":\"tick\",\"t\":\"line\",\"x1\":170,\"y1\":20,\"x2\":170,\"y2\":34,\"sw\":2,\"c\":0,"
+        "\"rot\":30,\"px\":170,\"py\":170},"
+        "{\"id\":\"pr\",\"t\":\"arcshape\",\"cx\":170,\"cy\":90,\"r\":30,\"start\":200,\"sweep\":140,"
+        "\"sw\":5,\"c\":12000000,\"rounded\":true},"
+        "{\"id\":\"hand\",\"t\":\"polygon\",\"points\":[170,60,176,170,170,182,164,170],"
+        "\"fill\":{\"k\":\"solid\",\"a\":0},\"rot\":90,\"px\":170,\"py\":170},"
+        "{\"id\":\"num\",\"t\":\"text\",\"text\":\"XII\",\"x\":150,\"y\":10,\"size\":24,\"c\":0,"
+        "\"align\":\"center\",\"box\":40}"
+        "]}]";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, kJson);
+
+    for (int pass = 0; pass < 2; ++pass) {
+        launch_screen(1000, kDpi, theme);
+        pump(700);
+        lv_obj_update_layout(lv_screen_active());
+        pump(100);
+        CHECK(check_tree(lv_screen_active()) == 0);
+
+        /* The polygon and the arc are rasterised into canvases, the tick is a
+         * real lv_line. A missing shape means the builder silently dropped it. */
+        CHECK(count_type(lv_screen_active(), &lv_canvas_class) == 2);
+        CHECK(count_type(lv_screen_active(), &lv_line_class) == 1);
+
+        /* Driving a rotation through the update path must not disturb the tree. */
+        ui_update_node(1000, "hand", "{\"rot\":180}");
+        ui_update_node(1000, "tick", "{\"rot\":90,\"scale\":1.5}");
+        pump(100);
+        CHECK(check_tree(lv_screen_active()) == 0);
+    }
+    ui_reset_app_screen();
+}
+
 int main() {
     setup_display();
     make_input();
@@ -418,6 +479,7 @@ int main() {
         { "dialog_body_tap_does_not_dismiss", test_dialog_body_tap_does_not_dismiss },
         { "showcase_window_rebuild_stress", test_showcase_window_rebuild_stress },
         { "lint_timer_survives_display_rebuild", test_lint_timer_survives_display_rebuild },
+        { "app_screen_drawing_shapes", test_app_screen_drawing_shapes },
     };
     for (const auto& test : tests) {
         std::fprintf(stderr, "RUN %s\n", test.name);
@@ -430,6 +492,9 @@ int main() {
         g_indev = nullptr;
     }
     lv_deinit();
+    /* Mirrors nativeDestroy(): once LVGL is down, the last screen's drawing
+     * resources can go. */
+    ui_release_draw_resources();
 
     if (lvgl_test_live_count() != 0) {
         std::fprintf(stderr, "LEAK: %zu LVGL allocation(s) still live after lv_deinit\n",

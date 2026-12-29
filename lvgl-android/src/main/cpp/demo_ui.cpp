@@ -1078,6 +1078,9 @@ static lv_obj_t* make_screen(const UiTheme& theme, int dpi) {
      * used by the showcase or app screens, so deleting the timer here left it
      * firing on an object freed by lv_obj_clean(). */
     lv_obj_clean(screen);
+    /* The objects that referenced a drawing shape's gradient descriptor, pixel
+     * buffer or line points are gone now, so their allocations can go too. */
+    ui_release_draw_resources();
     lv_obj_set_width(screen, LV_PCT(100));
     lv_obj_set_height(screen, LV_PCT(100));
     lv_obj_set_layout(screen, LV_LAYOUT_FLEX);

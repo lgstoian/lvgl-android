@@ -151,9 +151,18 @@ object LvglUi {
      * The update is marshalled to the LVGL thread, so it is safe to call from
      * any thread.
      *
+     * A drawing shape can be rotated here without rebuilding the screen, which
+     * is how a clock hand or a gauge needle is driven:
+     *
+     * ```kotlin
+     * LvglUi.updateNode(1000, "sec", rotationDeg = seconds * 6f)
+     * ```
+     *
      * @param screenId the screen that owns the node.
      * @param nodeId the node's explicit id (see the `id` parameter of the
      *   [LvglUiScope] node builders).
+     * @param rotationDeg new rotation in degrees for a
+     *   [LvglNode.Shape]; the pivot set at registration time is kept.
      */
     fun updateNode(
         screenId: Int,
@@ -162,16 +171,44 @@ object LvglUi {
         value: Int? = null,
         checked: Boolean? = null,
         visible: Boolean? = null,
+        rotationDeg: Float? = null,
+        pivotX: Float? = null,
+        pivotY: Float? = null,
+        scale: Float? = null,
     ) {
-        val json = JsonObject().apply {
-            text?.let { put("text", it) }
-            value?.let { put("value", it) }
-            checked?.let { put("checked", it) }
-            visible?.let { put("visible", it) }
-        }.toString()
+        val json = updateNodeJson(text, value, checked, visible, rotationDeg, pivotX, pivotY, scale)
         LvglEngine.instance.updateNode(screenId, nodeId, json)
-        observers.forEach { it.onNodeUpdated(screenId, nodeId, text, value, checked, visible) }
+        observers.forEach {
+            it.onNodeUpdated(screenId, nodeId, text, value, checked, visible)
+        }
     }
+
+    /**
+     * Builds the JSON patch [updateNode] sends.
+     *
+     * Extracted so the wire keys are testable: the native side reads `rot`,
+     * `px`, `py` and `scale`, and a typo here would make a hand silently stop
+     * rotating rather than fail loudly.
+     */
+    internal fun updateNodeJson(
+        text: String?,
+        value: Int?,
+        checked: Boolean?,
+        visible: Boolean?,
+        rotationDeg: Float?,
+        pivotX: Float?,
+        pivotY: Float?,
+        scale: Float?,
+    ): String = JsonObject().apply {
+        text?.let { put("text", it) }
+        value?.let { put("value", it) }
+        checked?.let { put("checked", it) }
+        visible?.let { put("visible", it) }
+        rotationDeg?.let { put("rot", it) }
+        pivotX?.let { put("px", it) }
+        pivotY?.let { put("py", it) }
+        scale?.let { put("scale", it) }
+    }.toString()
 
     /** Flattens the node callbacks of a tree into a node-id -> handler map. */
     private fun collectCallbacks(nodes: List<LvglNode>): Map<String, (LvglUiEvent) -> Unit> {

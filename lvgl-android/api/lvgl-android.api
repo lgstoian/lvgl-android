@@ -907,6 +907,21 @@ public abstract interface class com/lvgl/android/theme/MaterialTheme$OnThemeChan
 	public abstract fun onThemeChanged (Lcom/lvgl/android/theme/MaterialTheme;)V
 }
 
+public final class com/lvgl/android/ui/CanvasScope {
+	public final fun arc (FFFFFFIZFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$ArcShape;
+	public static synthetic fun arc$default (Lcom/lvgl/android/ui/CanvasScope;FFFFFFIZFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$ArcShape;
+	public final fun circle (FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$Circle;
+	public static synthetic fun circle$default (Lcom/lvgl/android/ui/CanvasScope;FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Circle;
+	public final fun line (FFFFFIZFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$Line;
+	public static synthetic fun line$default (Lcom/lvgl/android/ui/CanvasScope;FFFFFIZFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Line;
+	public final fun polygon (Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$Polygon;
+	public static synthetic fun polygon$default (Lcom/lvgl/android/ui/CanvasScope;Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Polygon;
+	public final fun rect (FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$Rect;
+	public static synthetic fun rect$default (Lcom/lvgl/android/ui/CanvasScope;FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Rect;
+	public final fun text (Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;)Lcom/lvgl/android/ui/LvglNode$Text;
+	public static synthetic fun text$default (Lcom/lvgl/android/ui/CanvasScope;Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFLjava/lang/Float;Ljava/lang/Float;FLjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Text;
+}
+
 public final class com/lvgl/android/ui/LvglButtonStyle : java/lang/Enum {
 	public static final field FILLED Lcom/lvgl/android/ui/LvglButtonStyle;
 	public static final field OUTLINED Lcom/lvgl/android/ui/LvglButtonStyle;
@@ -937,6 +952,42 @@ public final class com/lvgl/android/ui/LvglNode$Arc : com/lvgl/android/ui/LvglNo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/lvgl/android/ui/LvglNode$ArcShape : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;FFFFFFIZFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;FFFFFFIZFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component12 ()F
+	public final fun component13 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun component6 ()F
+	public final fun component7 ()F
+	public final fun component8 ()I
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;FFFFFFIZFFFF)Lcom/lvgl/android/ui/LvglNode$ArcShape;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$ArcShape;Ljava/lang/String;FFFFFFIZFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$ArcShape;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()I
+	public final fun getCx ()F
+	public final fun getCy ()F
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public final fun getRadius ()F
+	public fun getRotationDeg ()F
+	public final fun getRounded ()Z
+	public fun getScale ()F
+	public final fun getStartDeg ()F
+	public final fun getSweepDeg ()F
+	public final fun getWidthDp ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/lvgl/android/ui/LvglNode$Button : com/lvgl/android/ui/LvglNode {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -959,6 +1010,26 @@ public final class com/lvgl/android/ui/LvglNode$Button : com/lvgl/android/ui/Lvg
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/lvgl/android/ui/LvglNode$Canvas : com/lvgl/android/ui/LvglNode {
+	public fun <init> (Ljava/lang/String;IILjava/util/List;Z)V
+	public synthetic fun <init> (Ljava/lang/String;IILjava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;IILjava/util/List;Z)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Canvas;Ljava/lang/String;IILjava/util/List;ZILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getClip ()Z
+	public final fun getHeightDp ()I
+	public fun getId ()Ljava/lang/String;
+	public final fun getWidthDp ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/lvgl/android/ui/LvglNode$Checkbox : com/lvgl/android/ui/LvglNode {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -973,6 +1044,38 @@ public final class com/lvgl/android/ui/LvglNode$Checkbox : com/lvgl/android/ui/L
 	public fun getId ()Ljava/lang/String;
 	public final fun getOnChange ()Lkotlin/jvm/functions/Function1;
 	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglNode$Circle : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()Lcom/lvgl/android/ui/LvglPaint;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun component7 ()F
+	public final fun component8 ()F
+	public final fun component9 ()F
+	public final fun copy (Ljava/lang/String;FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)Lcom/lvgl/android/ui/LvglNode$Circle;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Circle;Ljava/lang/String;FFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Circle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCx ()F
+	public final fun getCy ()F
+	public final fun getFill ()Lcom/lvgl/android/ui/LvglPaint;
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public final fun getRadius ()F
+	public fun getRotationDeg ()F
+	public fun getScale ()F
+	public final fun getStroke ()Ljava/lang/Integer;
+	public final fun getStrokeWidthDp ()F
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1042,6 +1145,68 @@ public final class com/lvgl/android/ui/LvglNode$Label : com/lvgl/android/ui/Lvgl
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/lvgl/android/ui/LvglNode$Line : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;FFFFFIZFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;FFFFFIZFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component12 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun component6 ()F
+	public final fun component7 ()I
+	public final fun component8 ()Z
+	public final fun component9 ()F
+	public final fun copy (Ljava/lang/String;FFFFFIZFFFF)Lcom/lvgl/android/ui/LvglNode$Line;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Line;Ljava/lang/String;FFFFFIZFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Line;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()I
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public fun getRotationDeg ()F
+	public final fun getRounded ()Z
+	public fun getScale ()F
+	public final fun getWidthDp ()F
+	public final fun getX1 ()F
+	public final fun getX2 ()F
+	public final fun getY1 ()F
+	public final fun getY2 ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglNode$Polygon : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lcom/lvgl/android/ui/LvglPaint;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()F
+	public final fun component6 ()F
+	public final fun component7 ()F
+	public final fun component8 ()F
+	public final fun component9 ()F
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)Lcom/lvgl/android/ui/LvglNode$Polygon;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Polygon;Ljava/lang/String;Ljava/util/List;Lcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Polygon;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFill ()Lcom/lvgl/android/ui/LvglPaint;
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public final fun getPoints ()Ljava/util/List;
+	public fun getRotationDeg ()F
+	public fun getScale ()F
+	public final fun getStroke ()Ljava/lang/Integer;
+	public final fun getStrokeWidthDp ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/lvgl/android/ui/LvglNode$Progress : com/lvgl/android/ui/LvglNode {
 	public fun <init> (Ljava/lang/String;II)V
 	public synthetic fun <init> (Ljava/lang/String;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1054,6 +1219,42 @@ public final class com/lvgl/android/ui/LvglNode$Progress : com/lvgl/android/ui/L
 	public fun getId ()Ljava/lang/String;
 	public final fun getMax ()I
 	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglNode$Rect : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component12 ()F
+	public final fun component13 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun component6 ()F
+	public final fun component7 ()Lcom/lvgl/android/ui/LvglPaint;
+	public final fun component8 ()Ljava/lang/Integer;
+	public final fun component9 ()F
+	public final fun copy (Ljava/lang/String;FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFF)Lcom/lvgl/android/ui/LvglNode$Rect;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Rect;Ljava/lang/String;FFFFFLcom/lvgl/android/ui/LvglPaint;Ljava/lang/Integer;FFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Rect;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFill ()Lcom/lvgl/android/ui/LvglPaint;
+	public final fun getHeight ()F
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public final fun getRadius ()F
+	public fun getRotationDeg ()F
+	public fun getScale ()F
+	public final fun getStroke ()Ljava/lang/Integer;
+	public final fun getStrokeWidthDp ()F
+	public final fun getWidth ()F
+	public final fun getX ()F
+	public final fun getY ()F
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1076,6 +1277,13 @@ public final class com/lvgl/android/ui/LvglNode$Row : com/lvgl/android/ui/LvglNo
 	public final fun getPadDp ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/lvgl/android/ui/LvglNode$Shape : com/lvgl/android/ui/LvglNode {
+	public abstract fun getPivotX ()F
+	public abstract fun getPivotY ()F
+	public abstract fun getRotationDeg ()F
+	public abstract fun getScale ()F
 }
 
 public final class com/lvgl/android/ui/LvglNode$Slider : com/lvgl/android/ui/LvglNode {
@@ -1128,6 +1336,107 @@ public final class com/lvgl/android/ui/LvglNode$Switch : com/lvgl/android/ui/Lvg
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/lvgl/android/ui/LvglNode$Text : com/lvgl/android/ui/LvglNode$Shape {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFFFF)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component12 ()F
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()Lcom/lvgl/android/ui/LvglTextAlign;
+	public final fun component8 ()I
+	public final fun component9 ()F
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFFFF)Lcom/lvgl/android/ui/LvglNode$Text;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Text;Ljava/lang/String;Ljava/lang/String;FFIILcom/lvgl/android/ui/LvglTextAlign;IFFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlign ()Lcom/lvgl/android/ui/LvglTextAlign;
+	public final fun getColor ()I
+	public fun getId ()Ljava/lang/String;
+	public fun getPivotX ()F
+	public fun getPivotY ()F
+	public fun getRotationDeg ()F
+	public fun getScale ()F
+	public final fun getSizeDp ()I
+	public final fun getText ()Ljava/lang/String;
+	public final fun getWidthDp ()I
+	public final fun getX ()F
+	public final fun getY ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/lvgl/android/ui/LvglPaint {
+}
+
+public final class com/lvgl/android/ui/LvglPaint$Linear : com/lvgl/android/ui/LvglPaint {
+	public fun <init> (IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V
+	public synthetic fun <init> (IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/Float;
+	public final fun component4 ()Ljava/lang/Float;
+	public final fun component5 ()Ljava/lang/Float;
+	public final fun component6 ()Ljava/lang/Float;
+	public final fun copy (IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)Lcom/lvgl/android/ui/LvglPaint$Linear;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglPaint$Linear;IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglPaint$Linear;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrom ()I
+	public final fun getTo ()I
+	public final fun getX1 ()Ljava/lang/Float;
+	public final fun getX2 ()Ljava/lang/Float;
+	public final fun getY1 ()Ljava/lang/Float;
+	public final fun getY2 ()Ljava/lang/Float;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglPaint$Radial : com/lvgl/android/ui/LvglPaint {
+	public fun <init> (IIFFF)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun copy (IIFFF)Lcom/lvgl/android/ui/LvglPaint$Radial;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglPaint$Radial;IIFFFILjava/lang/Object;)Lcom/lvgl/android/ui/LvglPaint$Radial;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenter ()I
+	public final fun getCx ()F
+	public final fun getCy ()F
+	public final fun getEdge ()I
+	public final fun getRadius ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglPaint$Solid : com/lvgl/android/ui/LvglPaint {
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lcom/lvgl/android/ui/LvglPaint$Solid;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglPaint$Solid;IIILjava/lang/Object;)Lcom/lvgl/android/ui/LvglPaint$Solid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()I
+	public final fun getOpa ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/lvgl/android/ui/LvglTextAlign : java/lang/Enum {
+	public static final field CENTER Lcom/lvgl/android/ui/LvglTextAlign;
+	public static final field LEFT Lcom/lvgl/android/ui/LvglTextAlign;
+	public static final field RIGHT Lcom/lvgl/android/ui/LvglTextAlign;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/lvgl/android/ui/LvglTextAlign;
+	public static fun values ()[Lcom/lvgl/android/ui/LvglTextAlign;
+}
+
 public final class com/lvgl/android/ui/LvglUi {
 	public static final field APP_SCREEN_BASE I
 	public static final field INSTANCE Lcom/lvgl/android/ui/LvglUi;
@@ -1136,8 +1445,8 @@ public final class com/lvgl/android/ui/LvglUi {
 	public static synthetic fun registerScreen$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun setListener (Lcom/lvgl/android/ui/LvglUiListener;)V
 	public final fun unregisterScreen (I)V
-	public final fun updateNode (ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
-	public static synthetic fun updateNode$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)V
+	public final fun updateNode (ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V
+	public static synthetic fun updateNode$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
 }
 
 public abstract class com/lvgl/android/ui/LvglUiEvent {
@@ -1207,6 +1516,8 @@ public final class com/lvgl/android/ui/LvglUiScope {
 	public static synthetic fun arc$default (Lcom/lvgl/android/ui/LvglUiScope;IILjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Arc;
 	public final fun button (Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;)Lcom/lvgl/android/ui/LvglNode$Button;
 	public static synthetic fun button$default (Lcom/lvgl/android/ui/LvglUiScope;Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Button;
+	public final fun canvas (IIZLjava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public static synthetic fun canvas$default (Lcom/lvgl/android/ui/LvglUiScope;IIZLjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
 	public final fun checkbox (Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Checkbox;
 	public static synthetic fun checkbox$default (Lcom/lvgl/android/ui/LvglUiScope;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Checkbox;
 	public final fun column (ZIILkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Column;

@@ -10,7 +10,7 @@ package com.lvgl.android.ui
  *
  * Hand-rolled so the library carries no JSON dependency and the unit tests run
  * on the JVM. Only what [LvglNode] needs is supported: objects, arrays,
- * strings, integers and booleans.
+ * strings, integers, floats and booleans.
  *
  * @breadcrumb BC-033
  */
@@ -116,8 +116,133 @@ internal object LvglJson {
                 o.put("t", "spacer")
                 o.put("size", node.sizeDp)
             }
+            is LvglNode.Canvas -> {
+                o.put("t", "canvas")
+                o.put("w", node.widthDp)
+                o.put("h", node.heightDp)
+                o.put("clip", node.clip)
+                o.putRaw("children", childArray(node.children))
+            }
+            is LvglNode.Circle -> {
+                o.put("t", "circle")
+                o.put("cx", node.cx)
+                o.put("cy", node.cy)
+                o.put("r", node.radius)
+                putPaint(o, node.fill)
+                putStroke(o, node.stroke, node.strokeWidthDp)
+                putTransform(o, node)
+            }
+            is LvglNode.Rect -> {
+                o.put("t", "rect")
+                o.put("x", node.x)
+                o.put("y", node.y)
+                o.put("w", node.width)
+                o.put("h", node.height)
+                o.put("radius", node.radius)
+                putPaint(o, node.fill)
+                putStroke(o, node.stroke, node.strokeWidthDp)
+                putTransform(o, node)
+            }
+            is LvglNode.Line -> {
+                o.put("t", "line")
+                o.put("x1", node.x1)
+                o.put("y1", node.y1)
+                o.put("x2", node.x2)
+                o.put("y2", node.y2)
+                o.put("sw", node.widthDp)
+                o.put("c", node.color)
+                o.put("rounded", node.rounded)
+                putTransform(o, node)
+            }
+            is LvglNode.ArcShape -> {
+                o.put("t", "arcshape")
+                o.put("cx", node.cx)
+                o.put("cy", node.cy)
+                o.put("r", node.radius)
+                o.put("start", node.startDeg)
+                o.put("sweep", node.sweepDeg)
+                o.put("sw", node.widthDp)
+                o.put("c", node.color)
+                o.put("rounded", node.rounded)
+                putTransform(o, node)
+            }
+            is LvglNode.Polygon -> {
+                o.put("t", "polygon")
+                o.putRaw("points", pointArray(node.points))
+                putPaint(o, node.fill)
+                putStroke(o, node.stroke, node.strokeWidthDp)
+                putTransform(o, node)
+            }
+            is LvglNode.Text -> {
+                o.put("t", "text")
+                o.put("text", node.text)
+                o.put("x", node.x)
+                o.put("y", node.y)
+                o.put("size", node.sizeDp)
+                o.put("c", node.color)
+                o.put("align", node.align.name.lowercase())
+                o.put("box", node.widthDp)
+                putTransform(o, node)
+            }
         }
         return o.toString()
+    }
+
+    /** Writes a shape's fill, or nothing when the shape has no fill. */
+    private fun putPaint(o: JsonObject, paint: LvglPaint?) {
+        if (paint == null) return
+        val p = JsonObject()
+        when (paint) {
+            is LvglPaint.Solid -> {
+                p.put("k", "solid")
+                p.put("a", paint.color)
+                p.put("o", paint.opa)
+            }
+            is LvglPaint.Linear -> {
+                p.put("k", "linear")
+                p.put("a", paint.from)
+                p.put("b", paint.to)
+                paint.x1?.let { p.put("x1", it) }
+                paint.y1?.let { p.put("y1", it) }
+                paint.x2?.let { p.put("x2", it) }
+                paint.y2?.let { p.put("y2", it) }
+            }
+            is LvglPaint.Radial -> {
+                p.put("k", "radial")
+                p.put("a", paint.center)
+                p.put("b", paint.edge)
+                p.put("cx", paint.cx)
+                p.put("cy", paint.cy)
+                p.put("r", paint.radius)
+            }
+        }
+        o.putRaw("fill", p.toString())
+    }
+
+    /** Writes a stroke colour and width; a shape without a stroke writes neither. */
+    private fun putStroke(o: JsonObject, stroke: Int?, widthDp: Float) {
+        if (stroke == null || widthDp <= 0f) return
+        o.put("stroke", stroke)
+        o.put("sw", widthDp)
+    }
+
+    /**
+     * Writes the shared shape transform.
+     *
+     * The pivot is absolute in canvas dp, not relative to the shape, so a hand
+     * can be rotated about the dial centre without the caller doing arithmetic.
+     */
+    private fun putTransform(o: JsonObject, shape: LvglNode.Shape) {
+        if (shape.rotationDeg != 0f) o.put("rot", shape.rotationDeg)
+        o.put("px", shape.pivotX)
+        o.put("py", shape.pivotY)
+        if (shape.scale != 1f) o.put("scale", shape.scale)
+    }
+
+    private fun pointArray(points: List<Float>): String {
+        val arr = JsonArray()
+        points.forEach { arr.add(it.toString()) }
+        return arr.toString()
     }
 
     private fun childArray(children: List<LvglNode>): String {
@@ -135,6 +260,14 @@ internal class JsonObject {
     }
 
     fun put(key: String, value: Int) {
+        parts.add("\"${LvglJson.escape(key)}\":$value")
+    }
+
+    /**
+     * Writes a floating-point value. Kotlin's `toString` always emits a decimal
+     * point ("170.0"), which the native reader's `strtod` accepts.
+     */
+    fun put(key: String, value: Float) {
         parts.add("\"${LvglJson.escape(key)}\":$value")
     }
 

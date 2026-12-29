@@ -126,10 +126,11 @@ state or visibility from any thread.
 
 ### `LvglUiScope`
 
-The DSL scope. Containers: `column(card, gapDp, padDp) { ... }` and
-`row(...)`. Leaves: `label`, `button`, `slider`, `toggle`, `checkbox`,
-`progress`, `arc`, `dropdown`, `divider`, `spacer`. Leaf builders take an
-optional `id` used by [LvglUi.updateNode]; `column` and `row` do not.
+The DSL scope. Containers: `column(card, gapDp, padDp) { ... }`,
+`row(...)`, and `canvas(widthDp, heightDp, clip) { ... }`. Leaves: `label`,
+`button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`, `dropdown`,
+`divider`, `spacer`. Leaf builders take an optional `id` used by
+[LvglUi.updateNode]; `column` and `row` do not.
 
 ```kotlin
 dropdown(listOf("A", "B", "C"), selectedIndex = 0, id = "pick") { index ->
@@ -137,11 +138,48 @@ dropdown(listOf("A", "B", "C"), selectedIndex = 0, id = "pick") { index ->
 }
 ```
 
+### `CanvasScope`
+
+The scope inside `canvas`. A canvas does **not** lay its children out: every
+shape is placed by its own dp coordinates with the origin at the canvas's
+top-left, which is what dials, gauges and other custom drawings need. Shapes:
+`circle`, `rect`, `line`, `arc`, `polygon`, `text`.
+
+Every shape takes `rotationDeg` plus an optional `pivotX`/`pivotY` in **canvas**
+dp coordinates, so a hand can be rotated about a point that is not its own
+centre. Omit the pivot to rotate a shape about its own centre.
+
+```kotlin
+canvas(widthDp = 340, heightDp = 340, id = "face") {
+    circle(170f, 170f, 160f,
+           fill = LvglPaint.Radial(0x8FBF6A, 0x4A6B2A, 170f, 140f, 200f))
+    polygon(points = listOf(170f, 60f, 176f, 170f, 170f, 182f, 164f, 170f),
+            fill = LvglPaint.Linear(0xE8E8E8, 0x8A8A8A, 170f, 60f, 170f, 182f),
+            pivotX = 170f, pivotY = 170f, id = "sec")
+}
+
+// Driven per frame from the app, without rebuilding the screen:
+LvglUi.updateNode(1000, "sec", rotationDeg = seconds * 6f)
+```
+
+A rotated shape is rendered by LVGL into a layer sized to that shape, so its
+pivot must lie **inside its own bounds** or the rotated result is clipped.
+
 ### `LvglNode`
 
 Sealed hierarchy of the supported node types: `Column`, `Row`, `Label`,
 `Button`, `Slider`, `Switch`, `Checkbox`, `Progress`, `Arc`, `Dropdown`,
-`Divider`, `Spacer`.
+`Divider`, `Spacer`, `Canvas`, and the drawing shapes `Circle`, `Rect`, `Line`,
+`ArcShape`, `Polygon` and `Text` (all under `LvglNode.Shape`).
+
+`ArcShape` is named separately from `Arc` because `Arc` is the Material radial
+gauge; the two are unrelated.
+
+### `LvglPaint`
+
+Fill paints for drawing shapes: `Solid(color, opa)`, `Linear(from, to, x1, y1,
+x2, y2)` and `Radial(center, edge, cx, cy, radius)`. Colours are `0xRRGGBB`;
+gradient coordinates are in the parent canvas's dp space.
 
 ### `LvglUiEvent` / `LvglUiListener`
 

@@ -779,6 +779,44 @@
         "Do not clear the render task queue without holding engine->mutex."
       ],
       "ai_hint": "A torn frame or a stalled render thread usually means live LVGL state was read from the wrong thread."
+    },
+    {
+      "id": "BC-039",
+      "title": "Polygon shapes are rasterised in-process, not drawn by LVGL's vector engine",
+      "decision": "The app-screen DSL's polygon and arc shapes are filled by a scanline rasteriser in lvgl_ui.cpp with 4x4 supersampling, written into an ARGB8888 draw buffer behind an lv_canvas. LVGL's own vector engine (LV_USE_VECTOR_GRAPHIC) is left off. A shape's rotation pivot is given in canvas dp and converted to the object's own coordinate space, and the drawing allocations LVGL keeps by pointer (gradient descriptors, polygon buffers, lv_line point arrays) are owned by a per-screen pool released from make_screen() and nativeDestroy().",
+      "rationale": "LV_USE_VECTOR_GRAPHIC requires ThorVG, which is 137 files and ~840 KB of source, and it would be compiled into every app that links the framework. The dial needs a handful of small filled shapes, so a purpose-built rasteriser is a fraction of the cost and spends none of the size budget ADR-015 sets. LVGL stores a bg_grad descriptor by pointer rather than by value, and a canvas does not free the draw buffer it was given, so both must be owned somewhere with a lifetime that outlives the objects referencing them.",
+      "consequences": [
+        "A polygon or arc renders as a canvas, so it rotates and scales like any other object and its pixels are computed once at build time.",
+        "The framework's APK size and build time are unchanged by drawing support.",
+        "A rotated shape is clipped to its own bounds, so a pivot must lie inside the shape.",
+        "Gradient descriptors, polygon buffers and line point arrays are freed on every screen rebuild and at engine teardown."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp",
+        "lvgl-android/src/main/cpp/demo_ui.cpp",
+        "lvgl-android/src/main/cpp/lvgl_port.cpp",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglNode.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglUiScope.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglJson.kt"
+      ],
+      "symbols": [
+        "rasterize_polygon",
+        "build_polygon",
+        "build_arcshape",
+        "apply_transform",
+        "ui_release_draw_resources",
+        "LvglNode.Canvas",
+        "LvglNode.Shape",
+        "LvglPaint"
+      ],
+      "see_also": ["BC-030", "BC-033", "BC-037"],
+      "do_not": [
+        "Do not enable LV_USE_VECTOR_GRAPHIC without measuring the size budget and the build time first.",
+        "Do not place a rotation pivot outside the shape's own bounds; the transform layer clips it.",
+        "Do not free a gradient descriptor, polygon buffer or line point array while the screen that uses it is alive.",
+        "Do not call ui_release_draw_resources() before lv_obj_clean() has destroyed the old screen."
+      ],
+      "ai_hint": "If a shape is invisible, check the fill is not transparent and that a gradient has an opaque background; if a rotated shape is cut off, check its pivot is inside its bounds."
     }
   ]
 }

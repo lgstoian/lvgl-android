@@ -87,6 +87,7 @@ class LvglUiTest {
             when (node) {
                 is LvglNode.Column -> node.children.forEach(::walk)
                 is LvglNode.Row -> node.children.forEach(::walk)
+                is LvglNode.Canvas -> node.children.forEach(::walk)
                 else -> Unit
             }
         }
@@ -200,5 +201,89 @@ class LvglUiTest {
 
         assertEquals(2, selected)
         LvglUi.unregisterScreen(1001)
+    }
+
+    @Test
+    fun drawingShapesSerialiseTheirGeometry() {
+        val scope = LvglUiScope()
+        scope.canvas(widthDp = 340, heightDp = 340, id = "face") {
+            circle(170f, 170f, 160f, fill = LvglPaint.Radial(0x8FBF6A, 0x4A6B2A, 170f, 140f, 200f))
+            rect(150f, 150f, 40f, 14f, radius = 3f, fill = LvglPaint.Solid(0xFFFFFF))
+            line(170f, 20f, 170f, 34f, widthDp = 2f, color = 0x000000)
+            arc(170f, 90f, 30f, startDeg = 200f, sweepDeg = 140f, widthDp = 5f, color = 0xB71C1C)
+            polygon(listOf(170f, 60f, 176f, 170f), fill = LvglPaint.Solid(0))
+            text("XII", 150f, 10f, sizeDp = 24, align = LvglTextAlign.CENTER, widthDp = 40)
+        }
+
+        val json = LvglJson.encode(scope.snapshot())
+
+        listOf("canvas", "circle", "rect", "line", "arcshape", "polygon", "text").forEach { tag ->
+            assertTrue("missing shape type $tag", json.contains("\"t\":\"$tag\""))
+        }
+        assertTrue(json.contains("\"w\":340"))
+        assertTrue(json.contains("\"cx\":170.0"))
+        assertTrue(json.contains("\"fill\":{\"k\":\"radial\""))
+        assertTrue(json.contains("\"fill\":{\"k\":\"solid\",\"a\":0,\"o\":255}"))
+        assertTrue(json.contains("\"points\":[170.0,60.0,176.0,170.0]"))
+        assertTrue(json.contains("\"align\":\"center\""))
+    }
+
+    @Test
+    fun shapePivotDefaultsToItsOwnCentre() {
+        val scope = LvglUiScope()
+        scope.canvas(340, 340) {
+            polygon(listOf(100f, 50f, 140f, 150f))
+            rect(10f, 20f, 30f, 40f)
+        }
+
+        val json = LvglJson.encode(scope.snapshot())
+
+        /* Polygon: bounding-box centre of (100,50)-(140,150). */
+        assertTrue(json.contains("\"px\":120.0"))
+        assertTrue(json.contains("\"py\":100.0"))
+        /* Rect: centre of (10,20) 30x40. */
+        assertTrue(json.contains("\"px\":25.0"))
+        assertTrue(json.contains("\"py\":40.0"))
+    }
+
+    @Test
+    fun explicitPivotAndRotationSurviveEncoding() {
+        val scope = LvglUiScope()
+        scope.canvas(340, 340) {
+            polygon(
+                points = listOf(170f, 60f, 176f, 170f, 170f, 182f, 164f, 170f),
+                fill = LvglPaint.Linear(0xE8E8E8, 0x8A8A8A, 170f, 60f, 170f, 182f),
+                rotationDeg = 90f,
+                pivotX = 170f,
+                pivotY = 170f,
+                id = "sec",
+            )
+        }
+
+        val json = LvglJson.encode(scope.snapshot())
+
+        /* A hand rotates about the dial centre, not its own centre. */
+        assertTrue(json.contains("\"rot\":90.0"))
+        assertTrue(json.contains("\"px\":170.0"))
+        assertTrue(json.contains("\"py\":170.0"))
+        assertTrue(json.contains("\"fill\":{\"k\":\"linear\""))
+    }
+
+    @Test
+    fun updatePayloadUsesTheKeysNativeReads() {
+        val json = LvglUi.updateNodeJson(
+            text = null, value = null, checked = null, visible = null,
+            rotationDeg = 123.4f, pivotX = null, pivotY = null, scale = null,
+        )
+        assertEquals("{\"rot\":123.4}", json)
+
+        val both = LvglUi.updateNodeJson(
+            text = "x", value = 1, checked = true, visible = false,
+            rotationDeg = null, pivotX = 10f, pivotY = 20f, scale = 0.5f,
+        )
+        assertTrue(both.contains("\"text\":\"x\""))
+        assertTrue(both.contains("\"px\":10.0"))
+        assertTrue(both.contains("\"py\":20.0"))
+        assertTrue(both.contains("\"scale\":0.5"))
     }
 }
