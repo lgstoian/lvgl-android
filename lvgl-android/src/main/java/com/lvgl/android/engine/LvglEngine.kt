@@ -345,8 +345,19 @@ class LvglEngine private constructor() {
      * Bridges the native frame to the app callback and to
      * [LvglPerformanceMonitor], which is documented to be driven from the render
      * thread.
+     *
+     * A **named class**, not a lambda. The native side resolves `onFrame` by
+     * name with GetMethodID, and R8 renames a lambda's implementation method
+     * when nothing in Java calls it — which is exactly the case here, because
+     * only native calls it. As a lambda the method became `a`, the lookup
+     * returned null, and a release build never ticked while the debug build
+     * worked. Kept explicitly in consumer-rules.pro.
      */
-    private val frameBridge = LvglFrameCallback { deltaMs ->
+    private class FrameBridge(private val dispatch: (Float) -> Unit) : LvglFrameCallback {
+        override fun onFrame(deltaMs: Float) = dispatch(deltaMs)
+    }
+
+    private val frameBridge = FrameBridge { deltaMs ->
         LvglPerformanceMonitor.onFrameRendered()
         frameListener?.onFrame(deltaMs)
     }

@@ -62,3 +62,6 @@
 # rule is stated uniformly so the guard can require it of every JNI-listened
 # interface.
 -keep class * implements com.lvgl.android.engine.LvglEngine$ScreenNavigator { <methods>; }
+# The frame bridge is a named class, so it can be kept by name. A lambda could
+# not: R8 renames a lambda's implementation method when nothing in Java calls it.
+-keep class com.lvgl.android.engine.LvglEngine$FrameBridge { *; }
