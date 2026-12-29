@@ -94,6 +94,7 @@ public abstract class com/lvgl/android/activity/LvglActivity : androidx/appcompa
 	protected final fun getHardwareKeyboardHandler ()Lcom/lvgl/android/input/HardwareKeyboardHandler;
 	protected fun getImmersiveMode ()Z
 	protected final fun getMultiWindowManager ()Lcom/lvgl/android/window/MultiWindowManager;
+	protected fun onCaptureStill ()V
 	public fun onConfigurationChanged (Landroid/content/res/Configuration;)V
 	protected fun onCreate (Landroid/os/Bundle;)V
 	public abstract fun onCreateLvgl ()V
@@ -306,6 +307,7 @@ public final class com/lvgl/android/engine/LvglEngine$Companion {
 }
 
 public abstract interface class com/lvgl/android/engine/LvglEngine$ScreenNavigator {
+	public abstract fun captureStill ()V
 	public abstract fun navigateBack ()V
 	public abstract fun navigateTo (I)V
 	public abstract fun setBrightness (F)V
@@ -314,6 +316,7 @@ public abstract interface class com/lvgl/android/engine/LvglEngine$ScreenNavigat
 }
 
 public final class com/lvgl/android/engine/LvglEngine$ScreenNavigator$DefaultImpls {
+	public static fun captureStill (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;)V
 	public static fun setBrightness (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;F)V
 	public static fun setVolumePercent (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;I)V
 	public static fun toggleDarkMode (Lcom/lvgl/android/engine/LvglEngine$ScreenNavigator;)V

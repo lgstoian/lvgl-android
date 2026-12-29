@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-29
+
+LVGL updated to v9.6.1 and hardened from a two-device QA pass (a 1080x2392@480dpi
+phone and a 640x960@240dpi phone). No public API removals; the navigator gained a
+default no-op method. VersionCode 7.
+
+### Changed
+
+- LVGL updated from v9.6.0 to v9.6.1 (Git submodule + every document that
+  states the shipped version). v9.6.1 is a patch release: dropdown options,
+  `lv_label_get_letter_on()` recolor hang, bar draw-task events, input-device
+  deletion and software-draw overflow fixes, with no public API change.
+- `lv_conf.h` now defines `LV_COLOR_FORMAT_DEFAULT` (`XRGB8888`) instead of the
+  deprecated `LV_COLOR_DEPTH`. Byte-identical to the old depth-32 layout, so
+  the flush callback's R/B swap is unchanged.
+
+### Added
+
+- Docs-consistency guard for the LVGL version: `DocsConsistencyTest` reads
+  `lv_version.h` and fails when `README.md`, `AGENTS.md`,
+  `THIRD_PARTY_NOTICES.md` or the in-app licence disclosure still state the
+  previous release.
+- Native regression test for the 9.6.1 dropdown fix: replacing a dropdown's
+  options while its popup is open must re-point the list label at the new
+  string (a use-after-free in 9.6.0).
+- `LvglEngine.ScreenNavigator.captureStill()` (default no-op) and
+  `LvglActivity.onCaptureStill()`, so the built-in camera screen's Capture
+  button can drive a real Camera2 still.
+
+### Fixed
+
+- Device QA on a 1080x2392@480dpi phone and a 640x960@240dpi phone found:
+  - The device-map chips clipped their value line. The line budget ignored the
+    chip's top/bottom padding, and the diagram was too short for two lines at
+    the smallest font. The budget now reserves a gap on each side and the
+    diagram grows until the shortest chip fits.
+  - The camera sample's native preview overlay covered the LVGL "Camera2
+    Preview" heading and status on the small phone, and its capture button was
+    off-screen. The LVGL camera screen now reserves the preview band and pushes
+    its text below it, and Capture is an LVGL button in the flow.
+  - The app-demo slider and progress bar were clipped by their card:
+    `ui_make_slider`/`ui_make_progress` grow to fill a row, which grows the
+    height in a column card. The app-screen builder clears the grow.
+  - The switch rendered about twice its intended size on the low-density phone:
+    LVGL sizes it from `LV_DPI_DEF`, not the real density. It is now sized from
+    the actual DPI.
+  - `LvglGameActivity` used the deprecated `WindowManager.getDefaultDisplay()`.
+- `nativeCaptureFrame()` read `fb1` from the UI thread while the render thread
+  was writing it, so a captured frame could tear. It now snapshots the buffer
+  the flush callback last rendered into, on the LVGL thread.
+- `captureFrame()` and `dumpLayoutReport()` now dispatch to the render thread
+  through one bounded helper. A caller already on the render thread (a node
+  callback) runs inline instead of waiting on itself for the whole timeout, and
+  a timed-out dispatch no longer reads a result a late task can still write.
+- Clearing the render task queue raced `scheduleTask()` from other threads; it
+  now runs under the engine mutex, and `shutdown_display()` is never called
+  while that mutex is held.
+- `LvglEngine.shutdown()` clears its handle before the native teardown, so a
+  caller that reads it afterwards bails out instead of using a freed engine.
+- Two compiler warnings: an unused `kInsideCount` constant and an unused lambda
+  capture in `nativeUpdateNode()`.
+
 ## [1.3.2] - 2026-12-10
 
 Completes the December audit backlog that v1.3.1 was tagged before. No public

@@ -29,7 +29,7 @@ namespace lvgl_android {
  * The R/B swap is performed in the flush callback before copying to the window.
  */
 
-/* LVGL does not define LV_THEME_DEFAULT_LIGHT in 9.6.0 (see ai-context.md). */
+/* LVGL does not define LV_THEME_DEFAULT_LIGHT in 9.6.x (see ai-context.md). */
 #ifndef LV_THEME_DEFAULT_LIGHT
 #define LV_THEME_DEFAULT_LIGHT 0
 #endif
@@ -298,6 +298,13 @@ void ui_style_dropdown(lv_obj_t* dd, int font_dp);
  * built-in 0..7 range. @breadcrumb BC-033 */
 constexpr int APP_SCREEN_BASE = 1000;
 
+/* Camera2 preview band reserved by the built-in camera screen. The sample's
+ * native overlay (CameraSampleActivity) draws into this band, so the two sides
+ * must agree: the LVGL screen pushes its text below it and the overlay is
+ * positioned at CAMERA_PREVIEW_TOP_DP with CAMERA_PREVIEW_HEIGHT_DP. */
+constexpr int CAMERA_PREVIEW_TOP_DP = 112;
+constexpr int CAMERA_PREVIEW_HEIGHT_DP = 220;
+
 /* Clean + theme the active screen and return it (used by app-defined screens). */
 lv_obj_t* ui_begin_screen(int dpi);
 
@@ -403,6 +410,11 @@ void ui_set_system_hooks(void (*set_brightness_percent)(int percent),
 /* Theme hook: the dashboard FAB toggles dark mode through Kotlin. May be null
  * (the FAB then does nothing). */
 void ui_set_theme_hook(void (*toggle_dark_mode)(void));
+
+/* Capture hook: the built-in camera screen's Capture button calls this. The
+ * camera sample installs it to trigger a Camera2 still; while it is null the
+ * button is not created, so a host that never captures sees no dead control. */
+void ui_set_capture_hook(void (*capture)(void));
 
 /* Push the Android battery level (0..100) into the status bar. Safe to call
  * before the dashboard is built; the value is cached and re-applied on build. */

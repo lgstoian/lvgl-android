@@ -120,7 +120,7 @@ afterEvaluate {
                 pom {
                     name.set("LVGL Android")
                     description.set(
-                        "A Kotlin-first Android framework for building apps with LVGL 9.6.0, " +
+                        "A Kotlin-first Android framework for building apps with LVGL 9.6.1, " +
                             "with Material 3 theming and a native UI kit."
                     )
                     url.set("https://github.com/lvgl-android/lvgl-android")

@@ -30,6 +30,7 @@
  * @breadcrumb BC-009
  * @breadcrumb BC-012
  * @breadcrumb BC-031
+ * @breadcrumb BC-038
  * @decision ADR-008
  * @invariant engine->running == false implies the render thread is joined
  * @trap Never call scheduleTask() while holding engine->mutex (deadlock/ANR).
@@ -45,9 +46,13 @@
 #include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <cmath>
 #include <deque>
 #include <functional>
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "lvgl/lvgl.h"
 #include "demo_ui.h"
@@ -80,6 +85,7 @@ static void nav_back();
 static void sys_set_brightness(int percent);
 static void sys_set_volume(int percent);
 static void toggle_dark_mode();
+static void capture_still();
 }
 
 
@@ -138,6 +144,10 @@ struct Engine {
     uint32_t dispWidth = 0;
     uint32_t dispHeight = 0;
     uint32_t fbStride = 0;
+    /* The buffer the flush callback last rendered into. Written and read only
+     * on the LVGL thread, so captureFrame() can snapshot the newest frame
+     * without racing the renderer on fb1/fb2. */
+    uint8_t* lastFlushed = nullptr;
 
     /* The screen requested via nativeSetScreen before the display existed. */
     int pendingScreenId = SCREEN_HOME;
@@ -235,6 +245,9 @@ static void display_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t*
         lv_display_flush_ready(disp);
         return;
     }
+    /* Remember which buffer this frame landed in. captureFrame() snapshots it
+     * on the LVGL thread, so it always reads a complete, non-tearing frame. */
+    engine->lastFlushed = px_map;
     /* Bail out during teardown so the UI thread never blocks on a lock held by
      * a dying render thread (fixes the System UI ANR). `paused` is deliberately
      * NOT checked here: a stale onPause from a previous activity must never
@@ -642,6 +655,16 @@ static bool init_display(Engine* engine) {
     return true;
 }
 
+/* Drop every queued task. A stale task must never outlive the display it was
+ * queued against, and this is the only place the queue is cleared, so it is
+ * always taken under the mutex. Callers must not already hold engine->mutex. */
+static void clear_task_queue(Engine* engine) {
+    {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        engine->taskQueue.clear();
+    }
+}
+
 static void shutdown_display(Engine* engine) {
     /* Free showcase-owned LVGL objects and their frame callback BEFORE LVGL
      * deletes the display/screens. After lv_display_delete() they would be
@@ -658,6 +681,7 @@ static void shutdown_display(Engine* engine) {
     }
     engine->fb1.reset();
     engine->fb2.reset();
+    engine->lastFlushed = nullptr;
     if (engine->nativeWindow) {
         ANativeWindow_release(engine->nativeWindow);
         engine->nativeWindow = nullptr;
@@ -674,7 +698,6 @@ static void shutdown_display(Engine* engine) {
         engine->lastStatusText.clear();
         engine->lastStatusScreen = -1;
     }
-    engine->taskQueue.clear();
 }
 
 } /* namespace lvgl_android */
@@ -717,6 +740,7 @@ struct NavCallback {
     jmethodID brightness = nullptr;
     jmethodID volume = nullptr;
     jmethodID theme = nullptr;
+    jmethodID capture = nullptr;
     ~NavCallback() {
         if (ref) {
             if (JNIEnv* e = jniEnv()) e->DeleteGlobalRef(ref);
@@ -754,6 +778,50 @@ JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     return JNI_VERSION_1_6;
 }
 
+/* ---- LVGL-thread task dispatch -------------------------------------------
+ * Defined outside the extern "C" block: a C++ template cannot have C linkage.
+ * These helpers are static, so giving them C++ linkage changes nothing. */
+
+static void scheduleTask(Engine* engine, std::function<void()> task) {
+    {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        engine->taskQueue.push_back(std::move(task));
+    }
+    engine->cv.notify_all();
+}
+
+/* Run `fn` on the LVGL thread and wait (bounded) for it to finish.
+ *
+ * A caller already on the LVGL thread runs `fn` inline: scheduling a task there
+ * and waiting would block the very thread that has to run it, so an
+ * introspection call from a node callback would stall the render loop for the
+ * whole timeout. Returns false only when the wait timed out (the task may still
+ * run later, so a caller's captured state must outlive this call). */
+template <typename Fn>
+static bool run_on_lvgl_thread(Engine* engine, Fn fn) {
+    if (!engine) return false;
+    if (engine->lvglThread.get_id() == std::this_thread::get_id()) {
+        fn();
+        return true;
+    }
+    struct Slot {
+        std::mutex m;
+        std::condition_variable cv;
+        bool done = false;
+    };
+    auto slot = std::make_shared<Slot>();
+    scheduleTask(engine, [slot, fn = std::move(fn)]() mutable {
+        fn();
+        {
+            std::lock_guard<std::mutex> lk(slot->m);
+            slot->done = true;
+        }
+        slot->cv.notify_all();
+    });
+    std::unique_lock<std::mutex> lk(slot->m);
+    return slot->cv.wait_for(lk, std::chrono::seconds(2), [slot] { return slot->done; });
+}
+
 extern "C" {
 
 /* ---- Engine lifetime ----------------------------------------------------- */
@@ -767,6 +835,7 @@ Java_com_lvgl_android_engine_LvglEngine_nativeCreate(JNIEnv* /*env*/, jobject /*
     ui_set_nav_hooks(nav_to_hook, nav_back_hook);
     ui_set_system_hooks(sys_set_brightness, sys_set_volume);
     ui_set_theme_hook(toggle_dark_mode);
+    ui_set_capture_hook(capture_still);
     LOGI("Engine created");
     return reinterpret_cast<jlong>(engine);
 }
@@ -788,6 +857,9 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDestroy(JNIEnv* /*env*/, jobject /
     ui_reset_showcase();
     lvgl_anim::Engine::instance().reset();
 
+    /* The render thread is joined: drop tasks that were queued against the
+     * dying display before the display itself goes away. */
+    clear_task_queue(engine);
     if (engine->initialized) {
         shutdown_display(engine);
     }
@@ -806,8 +878,6 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDestroy(JNIEnv* /*env*/, jobject /
 }
 
 /* ---- Display init / deinit ---------------------------------------------- */
-
-static void scheduleTask(Engine* engine, std::function<void()> task);
 
 JNIEXPORT void JNICALL
 Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /*thiz*/,
@@ -908,6 +978,9 @@ Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /
         if (engine->lvglThread.joinable()) {
             engine->lvglThread.join();
         }
+        /* The render thread is joined; stale tasks must not run against the
+         * display this rebuild is about to replace. */
+        clear_task_queue(engine);
         shutdown_display(engine);   /* releases the previous window reference */
     }
 
@@ -933,14 +1006,21 @@ Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /
         screen_to_build = engine->pendingScreenId < 0 ? engine->currentScreenId
                                                       : engine->pendingScreenId;
     }
+    bool display_ready;
     {
         std::lock_guard<std::mutex> lock(engine->mutex);
-        if (!init_display(engine)) {
-            shutdown_display(engine);
-            return;
+        display_ready = init_display(engine);
+        if (display_ready) {
+            /* Build the requested screen (or the menu by default), applying theme. */
+            rebuild_screen(engine, screen_to_build);
         }
-        /* Build the requested screen (or the menu by default), applying theme. */
-        rebuild_screen(engine, screen_to_build);
+    }
+    if (!display_ready) {
+        /* shutdown_display() takes engine->mutex, so it runs after the lock is
+         * released. Drop anything queued while the display was coming up. */
+        clear_task_queue(engine);
+        shutdown_display(engine);
+        return;
     }
 
     g_activeEngine = engine;
@@ -948,14 +1028,6 @@ Java_com_lvgl_android_engine_LvglEngine_nativeInitDisplay(JNIEnv* env, jobject /
     engine->paused = false;
     engine->lvglThread = std::thread(lvgl_thread_func, engine);
     LOGI("LVGL initialised, screen=%d", engine->currentScreenId);
-}
-
-static void scheduleTask(Engine* engine, std::function<void()> task) {
-    {
-        std::lock_guard<std::mutex> lock(engine->mutex);
-        engine->taskQueue.push_back(std::move(task));
-    }
-    engine->cv.notify_all();
 }
 
 JNIEXPORT void JNICALL
@@ -1283,17 +1355,42 @@ JNIEXPORT jintArray JNICALL
 Java_com_lvgl_android_engine_LvglEngine_nativeCaptureFrame(JNIEnv* env, jobject /*thiz*/,
                                                           jlong handle) {
     auto* engine = fromHandle(handle);
-    if (!engine || !engine->initialized || !engine->fb1) return nullptr;
-    std::lock_guard<std::mutex> lock(engine->mutex);
-    const jsize n = static_cast<jsize>(engine->dispWidth * engine->dispHeight);
+    if (!engine) return nullptr;
+    bool ready;
+    {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        ready = engine->initialized && engine->display && engine->fb1;
+    }
+    if (!ready) return nullptr;
+
+    /* The render thread writes fb1/fb2 while flushing, so reading a framebuffer
+     * from the UI thread would tear. Snapshot the newest frame on the LVGL
+     * thread instead, exactly like nativeDumpLayoutReport. */
+    struct CaptureSlot {
+        uint32_t width = 0;
+        uint32_t height = 0;
+        std::vector<uint32_t> pixels;   /* raw BGRA */
+    };
+    auto slot = std::make_shared<CaptureSlot>();
+    const bool completed = run_on_lvgl_thread(engine, [engine, slot]() {
+        if (!engine->display || !engine->lastFlushed ||
+            engine->dispWidth == 0 || engine->dispHeight == 0) {
+            return;
+        }
+        slot->width = engine->dispWidth;
+        slot->height = engine->dispHeight;
+        const uint32_t* src = reinterpret_cast<const uint32_t*>(engine->lastFlushed);
+        slot->pixels.assign(src, src + static_cast<size_t>(slot->width) * slot->height);
+    });
+    if (!completed || slot->pixels.empty()) return nullptr;
+
+    const jsize n = static_cast<jsize>(slot->pixels.size());
     jintArray out = env->NewIntArray(n);
     if (!out) return nullptr;
-    /* Return the raw (BGRA) framebuffer as 0xRRGGBB ints for test analysis. */
-    const uint32_t* fb = reinterpret_cast<const uint32_t*>(engine->fb1.get());
     std::unique_ptr<jint[]> buf(new (std::nothrow) jint[n]);
     if (!buf) return nullptr;
     for (jsize i = 0; i < n; i++) {
-        uint32_t c = fb[i];
+        const uint32_t c = slot->pixels[i];
         /* Convert BGRA in memory to an 0xRRGGBB int. */
         buf[i] = static_cast<jint>(((c >> 16) & 0xFF) << 16 |
                                    ((c >> 8)  & 0xFF) << 8  |
@@ -1319,27 +1416,19 @@ Java_com_lvgl_android_engine_LvglEngine_nativeDumpLayoutReport(JNIEnv* env, jobj
     auto* engine = fromHandle(handle);
     if (!engine || !engine->display) return env->NewStringUTF("{\"issues\":[]}");
 
-    /* Own the result in a shared_ptr: a timed-out caller must not leave the
-     * queued lambda holding dangling references to stack locals (C3). */
+    /* The result lives in a shared_ptr: a timed-out caller must not leave the
+     * queued task holding dangling references to stack locals (C3). It is only
+     * read when the dispatch completed, so a late task can never race the read. */
     struct ReportSlot {
-        std::mutex m;
-        std::condition_variable cv;
-        bool done = false;
         std::string result = "{\"issues\":[]}";
     };
     auto slot = std::make_shared<ReportSlot>();
-    scheduleTask(engine, [slot]() {
+    const bool completed = run_on_lvgl_thread(engine, [slot]() {
         char buf[2048];
         ui_layout_report_json(lv_screen_active(), buf, sizeof(buf));
-        {
-            std::lock_guard<std::mutex> lk(slot->m);
-            slot->result = buf;
-            slot->done = true;
-        }
-        slot->cv.notify_all();
+        slot->result = buf;
     });
-    std::unique_lock<std::mutex> lk(slot->m);
-    slot->cv.wait_for(lk, std::chrono::seconds(2), [slot] { return slot->done; });
+    if (!completed) return env->NewStringUTF("{\"issues\":[]}");
     return env->NewStringUTF(slot->result.c_str());
 }
 
@@ -1441,6 +1530,9 @@ Java_com_lvgl_android_engine_LvglEngine_nativeSetNavCallback(JNIEnv* env, jobjec
             if (env->ExceptionCheck()) env->ExceptionClear();
             next->theme = env->GetMethodID(cls, "toggleDarkMode", "()V");
             if (env->ExceptionCheck()) env->ExceptionClear();
+            /* Optional: only the camera sample captures stills. */
+            next->capture = env->GetMethodID(cls, "captureStill", "()V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
         }
     }
     const bool has_system = next->brightness && next->volume;
@@ -1490,7 +1582,7 @@ Java_com_lvgl_android_engine_LvglEngine_nativeUpdateNode(JNIEnv* env, jobject /*
     const char* n = env->GetStringUTFChars(node_id, nullptr);
     const char* j = env->GetStringUTFChars(json, nullptr);
     /* LVGL objects may only be touched on the LVGL thread. */
-    scheduleTask(engine, [engine, screen_id = static_cast<int>(screen_id),
+    scheduleTask(engine, [screen_id = static_cast<int>(screen_id),
                           node = std::string(n ? n : ""),
                           spec = std::string(j ? j : "")]() {
         ui_update_node(screen_id, node.c_str(), spec.c_str());
@@ -1622,6 +1714,19 @@ static void toggle_dark_mode() {
     if (!env) return;
     jobject ref = cb->ref;
     jmethodID mid = cb->theme;
+    env->CallVoidMethod(ref, mid);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+/* Capture bridge: the built-in camera screen's Capture button asks Kotlin to
+ * take a Camera2 still. The Kotlin side applies the real capture. */
+static void capture_still() {
+    auto cb = nav_snapshot();
+    if (!cb || !cb->ref || !cb->capture) return;
+    JNIEnv* env = jniEnv();
+    if (!env) return;
+    jobject ref = cb->ref;
+    jmethodID mid = cb->capture;
     env->CallVoidMethod(ref, mid);
     if (env->ExceptionCheck()) env->ExceptionClear();
 }

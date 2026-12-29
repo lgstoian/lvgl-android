@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/lgstoian/lvgl-android/actions/workflows/ci.yml/badge.svg)](https://github.com/lgstoian/lvgl-android/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![LVGL v9.6.0](https://img.shields.io/badge/LVGL-v9.6.0-blue.svg)](https://github.com/lvgl/lvgl)
+[![LVGL v9.6.1](https://img.shields.io/badge/LVGL-v9.6.1-blue.svg)](https://github.com/lvgl/lvgl)
 
-A framework for building small, efficient Android applications using [LVGL (Light and Versatile Graphics Library)](https://lvgl.io/) v9.6.0 — as one surface inside a normal Android app, or as the UI for a whole app.
+A framework for building small, efficient Android applications using [LVGL (Light and Versatile Graphics Library)](https://lvgl.io/) v9.6.1 — as one surface inside a normal Android app, or as the UI for a whole app.
 
 ## Overview
 
@@ -40,7 +40,7 @@ A typical app keeps its normal Android architecture and uses this framework for 
 **Escape hatches:** you can embed `LvglSurfaceView` in a plain Activity, Fragment or Compose `AndroidView`; host native Android views **above** LVGL (the camera preview is the shipped proof); and move any screen back to Compose/XML one at a time. Start with [docs/interop.md](docs/interop.md) and [docs/migration.md](docs/migration.md) — adopting this framework does not require committing the whole app to it.
 
 **Key Features:**
-- LVGL v9.6.0 as a Git submodule for easy version updates
+- LVGL v9.6.1 as a Git submodule for easy version updates
 - Modular library (`lvgl-android`) + sample app architecture
 - Kotlin-first API, including the `LvglUi` DSL for declaring app screens
 - Material Design 3 theme integration with dark/light mode and Material You dynamic color
@@ -86,7 +86,7 @@ framework source change is needed. Fail-closed guards verify each call path.
 
 ```
 android_lvgl/
-├── lvgl/                       # Git submodule (LVGL v9.6.0 source)
+├── lvgl/                       # Git submodule (LVGL v9.6.1 source)
 │   ├── include/lvgl/           # Public headers
 │   └── src/                    # Implementation files
 ├── lvgl-android/               # Framework library module
@@ -250,7 +250,7 @@ release-APK smoke test and `lintVitalRelease`.
 ├─────────────────────────────────────────┤
 │   C++ Native (Engine, rendering, input)  │
 ├─────────────────────────────────────────┤
-│   LVGL 9.6.0 (core, widgets, themes)    │
+│   LVGL 9.6.1 (core, widgets, themes)    │
 └─────────────────────────────────────────┘
 ```
 
@@ -410,4 +410,4 @@ This project is licensed under the MIT License. See [LICENSE](LICENSE) for the f
 
 ### Third-Party Software
 
-This project uses [LVGL](https://lvgl.io) v9.6.0, which is also MIT licensed. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for a complete list of attributions.
+This project uses [LVGL](https://lvgl.io) v9.6.1, which is also MIT licensed. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for a complete list of attributions.

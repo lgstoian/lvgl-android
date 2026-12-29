@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.3.1**. It documents only what exists in
+**v1.3.3**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -69,6 +69,12 @@ setter). Access it via `LvglEngine.instance`.
 If `liblvgl_android.so` cannot be loaded, `initialize()` records the reason in
 `nativeLoadError` instead of crashing, so an app can show a friendly message.
 
+`captureFrame()` and `dumpLayoutReport()` read live LVGL state, so they are
+dispatched to the render thread and wait for it (bounded, two seconds). They are
+safe from any thread, including an LVGL-thread callback, which runs them inline
+instead of waiting on itself. Both return an empty result when the wait times
+out, never a partially written frame or document.
+
 ```kotlin
 LvglEngine.instance.setStatusText("Ready")
 ```
@@ -77,9 +83,10 @@ LvglEngine.instance.setStatusText("Ready")
 
 Callback bridge used by native LVGL buttons: `navigateTo(screenId)`,
 `navigateBack()`, `setBrightness(brightness: Float)`,
-`setVolumePercent(percent: Int)` and `toggleDarkMode()` (the last three have
-default no-op implementations). `LvglActivity` registers its own navigator
-automatically.
+`setVolumePercent(percent: Int)`, `toggleDarkMode()` and `captureStill()` (the
+last four have default no-op implementations). `LvglActivity` registers its own
+navigator automatically; `captureStill()` drives the built-in camera screen's
+Capture button and is overridden through `LvglActivity.onCaptureStill()`.
 
 ```kotlin
 LvglEngine.instance.screenNavigator = object : LvglEngine.ScreenNavigator {

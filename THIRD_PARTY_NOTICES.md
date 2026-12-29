@@ -5,7 +5,7 @@ This project depends on and distributes the following third-party software.
 ## LVGL — Light and Versatile Graphics Library
 
 - **Source**: https://github.com/lvgl/lvgl
-- **Version**: v9.6.0
+- **Version**: v9.6.1
 - **License**: MIT License
 - **Copyright**: Copyright (c) 2025 LVGL Kft
 - **Location**: `lvgl/` submodule directory

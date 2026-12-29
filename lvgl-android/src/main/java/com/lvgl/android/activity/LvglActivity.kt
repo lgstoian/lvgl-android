@@ -153,6 +153,14 @@ abstract class LvglActivity : AppCompatActivity(),
     }
 
     /**
+     * Called when the built-in camera screen's Capture button is tapped.
+     *
+     * Override to perform the app's real capture; the default is a no-op.
+     */
+    protected open fun onCaptureStill() {
+    }
+
+    /**
      * Routes hardware keys to the keyboard handler and the focus navigator on
      * every activity, not only when TalkBack is enabled. Unhandled keys (Back,
      * volume, system keys) still go to the normal activity path.
@@ -315,6 +323,12 @@ abstract class LvglActivity : AppCompatActivity(),
                     if (!isFinishing && !isDestroyed) {
                         MaterialTheme.instance.toggleDarkMode(this@LvglActivity)
                     }
+                }
+            }
+
+            override fun captureStill() {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) onCaptureStill()
                 }
             }
         }

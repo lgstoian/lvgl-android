@@ -136,7 +136,7 @@ static lv_obj_t* find_tile(lv_obj_t* root) {
         lv_obj_t* parent = lv_obj_get_parent(child);
         const int parent_w = parent ? lv_obj_get_width(parent) : 0;
         if (parent_w > 0 && lv_obj_get_height(child) > 150 &&
-            lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE)) {
+            lv_obj_is_clickable(child)) {
             const int ratio = lv_obj_get_width(child) * 100 / parent_w;
             if (ratio >= 40 && ratio <= 50) return child;
         }
@@ -157,7 +157,7 @@ static void dump_tree(lv_obj_t* root, int depth = 0) {
         std::fprintf(stderr, "%*s#%u %p %dx%d ratio=%d clickable=%d\n", depth * 2, "",
                      i, static_cast<void*>(child), cw, ch,
                      pw > 0 ? cw * 100 / pw : -1,
-                     lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE) ? 1 : 0);
+                     lv_obj_is_clickable(child) ? 1 : 0);
         if (depth < 3) dump_tree(child, depth + 1);
     }
 }
@@ -220,6 +220,38 @@ static void test_grid_sizes_children_not_itself() {
     CHECK(lv_obj_get_width(grid) == grid_w);
 
     lv_obj_delete(parent);
+    pump(100);
+}
+
+/*
+ * Regression for the LVGL 9.6.1 dropdown fix: replacing the options while the
+ * list is open must re-point the list's label at the new option string. In
+ * 9.6.0 the label kept pointing at the freed string, so the popup showed stale
+ * text and AddressSanitizer reported a use-after-free.
+ */
+static void test_dropdown_options_replaced_while_open() {
+    lv_obj_t* dd = lv_dropdown_create(lv_screen_active());
+    lv_dropdown_set_options(dd, "Alpha\nBeta");
+    lv_dropdown_set_selected(dd, 1);
+    lv_dropdown_open(dd);
+    lv_obj_update_layout(dd);
+
+    /* Replace the options while the popup is open. */
+    lv_dropdown_set_options(dd, "One\nTwo\nThree");
+    lv_obj_update_layout(dd);
+    pump(16);
+
+    lv_obj_t* list = lv_dropdown_get_list(dd);
+    CHECK(list != nullptr);
+    if (list) {
+        lv_obj_t* label = lv_obj_get_child(list, 0);
+        CHECK(label != nullptr);
+        if (label) {
+            const char* text = lv_label_get_text(label);
+            CHECK(text != nullptr && std::strstr(text, "Three") != nullptr);
+        }
+    }
+    lv_obj_delete(dd);
     pump(100);
 }
 
@@ -380,6 +412,7 @@ int main() {
     const struct { const char* name; void (*fn)(); } tests[] = {
         { "snackbar_action_leaves_no_timer", test_snackbar_action_leaves_no_timer },
         { "grid_sizes_children_not_itself", test_grid_sizes_children_not_itself },
+        { "dropdown_options_replaced_while_open", test_dropdown_options_replaced_while_open },
         { "every_screen_builds_and_rebuilds", test_every_screen_builds_and_rebuilds },
         { "layout_report_is_well_formed", test_layout_report_is_well_formed },
         { "dialog_body_tap_does_not_dismiss", test_dialog_body_tap_does_not_dismiss },

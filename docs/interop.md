@@ -1,6 +1,6 @@
 # Interoperating with the rest of your Android app
 
-> Applies to v1.3.1. This framework is **an addition to the Android UI toolkit,
+> Applies to v1.3.3. This framework is **an addition to the Android UI toolkit,
 > not a replacement for it**. You can put an LVGL surface inside a normal
 > Activity, Fragment or Compose screen, put native Android views above it, and
 > move any screen back to Views/Compose without rewriting the rest of the app.
@@ -177,6 +177,12 @@ The interop points:
 - `CAMERA` is requested at runtime; denial leaves the LVGL screen fully usable.
   `preview.stopPreview()` / `preview.close()` release the session in `onPause`
   / `onDestroy`, and the overlay views are removed with them.
+- The **Capture** button is an LVGL button in the status screen, not a native
+  overlay: it is wired through `LvglActivity.onCaptureStill()` (see
+  [public-api.md](public-api.md)), so it can never cover the LVGL text at any
+  density. The preview band it sits below is reserved by the LVGL screen and
+  shared with the overlay through `CAMERA_PREVIEW_TOP_DP` /
+  `CAMERA_PREVIEW_HEIGHT_DP`.
 
 Any native view works the same way: a `MapView`, an ad view, a platform text
 field with full IME and TalkBack support, or a Compose `ComposeView` added to

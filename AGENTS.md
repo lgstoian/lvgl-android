@@ -11,7 +11,10 @@
 - Emulator slow boot: wait 3+ minutes for `sys.boot_completed=1`
 - LVGL 9.x header structure (`include/lvgl/lvgl.h`), color format (BGRA→RGBA swap), user data APIs
 - Kotlin/JNI naming conflicts (`immersiveMode` not `isImmersive`)
-- `LV_THEME_DEFAULT_LIGHT` not defined in LVGL 9.6.0 (use `0`)
+- `LV_THEME_DEFAULT_LIGHT` not defined in LVGL 9.6.x (use `0`)
+- LVGL 9.6 deprecates `LV_COLOR_DEPTH` (define `LV_COLOR_FORMAT_DEFAULT`
+  instead) and the generic `lv_obj_*_flag` APIs (prefer the dedicated
+  `lv_obj_set_<flag>()` / `lv_obj_is_<flag>()` where they exist)
 - Never derive camera preview aspect from `getOutputSizes()` alone: use the
   active array plus a `CaptureResult` crop callback (v1.3.0)
 - Never leave hard-coded motion values in the UI kit: `LvglMotionConfig` polls
@@ -23,7 +26,7 @@ If you encounter an issue, check `ai-context.md` first. If you discover a new is
 
 ## Project Overview
 
-This project is a **general Android framework** built on LVGL (Light and Versatile Graphics Library) v9.6.0, not an embedded-only toolkit. It provides Kotlin-first APIs for activities, keyboards (IME), launchers, games, and camera apps, and it can also supply a single `LvglSurfaceView` inside an otherwise normal Compose/XML app. Do not position it as requiring a wholesale replacement of the Android UI toolkit: see the trade-offs and escape hatches in [README.md](README.md#why--when-to-use-this), [docs/interop.md](docs/interop.md) and [docs/migration.md](docs/migration.md).
+This project is a **general Android framework** built on LVGL (Light and Versatile Graphics Library) v9.6.1, not an embedded-only toolkit. It provides Kotlin-first APIs for activities, keyboards (IME), launchers, games, and camera apps, and it can also supply a single `LvglSurfaceView` inside an otherwise normal Compose/XML app. Do not position it as requiring a wholesale replacement of the Android UI toolkit: see the trade-offs and escape hatches in [README.md](README.md#why--when-to-use-this), [docs/interop.md](docs/interop.md) and [docs/migration.md](docs/migration.md).
 
 ## Interop & adoption rules
 
@@ -313,7 +316,7 @@ See [ROADMAP.md](ROADMAP.md) for planned improvements.
 
 ```
 android_lvgl/
-├── lvgl/                      # Git submodule (LVGL v9.6.0)
+├── lvgl/                      # Git submodule (LVGL v9.6.1)
 ├── lvgl-android/               # Framework library module
 │   ├── src/main/java/com/lvgl/android/
 │   │   ├── engine/            # LvglEngine (singleton)

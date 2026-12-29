@@ -46,7 +46,9 @@ abstract class LvglGameActivity : LvglActivity() {
 
     private fun setupFrameRate() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            val display = windowManager.defaultDisplay
+            /* Context.getDisplay() replaces the deprecated
+             * WindowManager.getDefaultDisplay() on API 30+. */
+            val display = this.display ?: return
             val current = display.mode
             /* Pick the highest refresh rate among modes that keep the current
              * resolution; switching resolution would force a surface rebuild. */

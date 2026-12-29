@@ -49,4 +49,50 @@ class DocsConsistencyTest {
             changelog.contains("## [$version]"),
         )
     }
+
+    /**
+     * The LVGL submodule is the single source of truth for the LVGL version.
+     * Every document that states the shipped version must agree with it, or a
+     * submodule bump silently leaves the docs (and the licence disclosure) on
+     * the previous release — the same drift this test already guards for the
+     * framework version.
+     */
+    @Test
+    fun lvglVersionInDocsMatchesTheSubmodule() {
+        val versionFile = File(repoRoot, "lvgl/include/lvgl/lv_version.h")
+        assertTrue(
+            "LVGL submodule is not checked out (missing ${versionFile.path}); " +
+                "run 'git submodule update --init --recursive'",
+            versionFile.isFile,
+        )
+        val header = versionFile.readText()
+        fun field(name: String): Int {
+            val match = Regex("""(?m)^#define\s+LVGL_VERSION_$name\s+(\d+)\s*$""").find(header)
+            assertNotNull("lv_version.h must define LVGL_VERSION_$name", match)
+            return match!!.groupValues[1].toInt()
+        }
+        val lvglVersion = "${field("MAJOR")}.${field("MINOR")}.${field("PATCH")}"
+
+        /* The badge and the prose both state the version. */
+        val readme = File(repoRoot, "README.md").readText()
+        assertTrue(
+            "README.md must state LVGL v$lvglVersion (badge and prose)",
+            readme.contains("LVGL v$lvglVersion"),
+        )
+        val agents = File(repoRoot, "AGENTS.md").readText()
+        assertTrue(
+            "AGENTS.md must state LVGL v$lvglVersion",
+            agents.contains("LVGL v$lvglVersion"),
+        )
+        val notices = File(repoRoot, "THIRD_PARTY_NOTICES.md").readText()
+        assertTrue(
+            "THIRD_PARTY_NOTICES.md must state the LVGL version v$lvglVersion",
+            notices.contains("Version**: v$lvglVersion"),
+        )
+        val strings = File(repoRoot, "app/src/main/res/values/strings.xml").readText()
+        assertTrue(
+            "The in-app licence disclosure must state LVGL $lvglVersion",
+            strings.contains("LVGL $lvglVersion\\n"),
+        )
+    }
 }

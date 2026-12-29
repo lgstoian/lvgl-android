@@ -83,6 +83,19 @@ void ui_set_theme_hook(void (*toggle_dark_mode)(void)) {
     g_on_toggle_dark_mode = toggle_dark_mode;
 }
 
+/* ---- Capture hook (camera screen button -> Android) -----------------------
+ * Installed once by the port so the built-in camera screen's Capture button can
+ * ask Kotlin to take a Camera2 still. May be null (the button is not created). */
+static void (*g_on_capture)(void) = nullptr;
+
+void ui_set_capture_hook(void (*capture)(void)) {
+    g_on_capture = capture;
+}
+
+static void on_capture_clicked(lv_event_t* /*e*/) {
+    if (g_on_capture) g_on_capture();
+}
+
 /* ---- ROM-adaptive motion ---------------------------------------------------
  * The config arrives over JNI from LvglMotionConfig. Applying it re-roles live
  * springs; ui_transition_ms keeps timed UI-kit effects in step with the ROM's
@@ -1378,7 +1391,6 @@ static const ChipDef kInside[] = {
     { 23.0f, 73.0f, 34.0f, 11.0f, 0x7B1FA2, "Memory",  FIELD_MEMORY },
     { 23.0f, 85.0f, 34.0f, 11.0f, 0x00838F, "Storage", FIELD_STORAGE },
 };
-static constexpr int kInsideCount = sizeof(kInside) / sizeof(kInside[0]);
 
 /* A single column of peripherals, each on its own row so no branch crosses
  * another chip. */
@@ -1505,11 +1517,16 @@ static void draw_map_chip(lv_obj_t* d, const ChipDef& c, int width_px, int heigh
     lv_obj_set_style_border_color(box, g_pal.chip_border, LV_PART_MAIN);
     ui_decorative(box);
 
-    /* Two single-line labels must share the chip height, inside its border. */
+    /* Two single-line labels must share the chip height, inside its border:
+     * top border + name + gap + value + bottom border. Budgeting only the gap
+     * let the value line spill past the bottom border (clipped on a 640x960
+     * phone, touching the border on a 1080x2392 one). @breadcrumb BC-027 */
     const int border = ui_dpx(1, g_dpi);
+    const int gap = ui_dpx(3, g_dpi);
     const int inner_w = bw - border * 2 > 0 ? bw - border * 2 : bw;
-    const int gap = ui_dpx(2, g_dpi);
-    const int line_budget = (bh - gap) / 2 > 0 ? (bh - gap) / 2 : 1;
+    const int line_budget = (bh - gap * 2 - border * 2) / 2 > 0
+                                ? (bh - gap * 2 - border * 2) / 2
+                                : 1;
     const char* value = device_value(c.value);
 
     lv_obj_t* nm = ui_make_label(box, c.name, ui_tokens().f_body, g_pal.chip_text);
@@ -1523,8 +1540,7 @@ static void draw_map_chip(lv_obj_t* d, const ChipDef& c, int width_px, int heigh
      * a label whose explicit height is applied during the next refresh can
      * otherwise leave get_height() at 0 here and both lines land on top of each
      * other. Align-to anchors the value below the name regardless. */
-    const int pad = border + gap;
-    lv_obj_align(nm, LV_ALIGN_TOP_MID, 0, pad);
+    lv_obj_align(nm, LV_ALIGN_TOP_MID, 0, border);
     lv_obj_align_to(sb, nm, LV_ALIGN_OUT_BOTTOM_MID, 0, gap);
 }
 
@@ -1714,6 +1730,17 @@ void build_home_screen(int /*dpi*/) {
     const int fab_inset = fab_bottom_inset();
     const bool landscape = W > H;
 
+    /* The shortest schematic chip is 9% of the diagram height and carries two
+     * lines. It must fit them at the smallest enabled font plus its padding, or
+     * the value line is clipped by the chip's bottom border (seen on a
+     * 640x960@240dpi phone). Grow the diagram to guarantee it. */
+    const int chip_gap = ui_dpx(3, g_dpi);
+    const int chip_border = ui_dpx(1, g_dpi);
+    const int chip_min_h =
+        2 * lv_font_get_line_height(kFontTable[0].font) + 2 * chip_gap +
+        2 * chip_border;
+    const int diagram_min_h = (chip_min_h * 100 + 8) / 9;
+
     lv_obj_t* bar = ui_make_status_bar(root);
     lv_obj_set_pos(bar, 0, 0);
 
@@ -1728,7 +1755,14 @@ void build_home_screen(int /*dpi*/) {
         sy = sb_h + pad;
         sh = dh - (fab_inset - pad);
     } else {
+        const int diagram_space = H - sb_h - pad * 2;
         dh = (H - sb_h - pad * 3) * 44 / 100;
+        /* The sidebar is scrollable, so it gives up the space down to a usable
+         * viewport rather than the chip value line being clipped. */
+        const int sidebar_floor = ui_dpx(140, g_dpi);
+        if (dh < diagram_min_h && diagram_space - diagram_min_h >= sidebar_floor) {
+            dh = diagram_min_h;
+        }
         dw = W - pad * 2;
         dx = pad;
         dy = sb_h + pad;
@@ -1740,7 +1774,8 @@ void build_home_screen(int /*dpi*/) {
     /* On a small surface the full schematic + sidebar cannot fit. Show a
      * compact, scrollable summary with the real device facts instead of
      * returning an almost-empty screen. */
-    if (dw < 80 || dh < 80 || sw < 80 || sh < 80) {
+    if (dw < ui_dpx(80, g_dpi) || dh < diagram_min_h ||
+        sw < ui_dpx(80, g_dpi) || sh < ui_dpx(60, g_dpi)) {
         const int avail_w = W - pad * 2;
         const int avail_h = H - sb_h - pad * 2;
         lv_obj_t* compact = lv_obj_create(root);
@@ -1947,6 +1982,10 @@ lv_obj_t* ui_make_slider(lv_obj_t* parent, int value) {
 
 lv_obj_t* ui_make_switch(lv_obj_t* parent, bool on) {
     lv_obj_t* sw = lv_switch_create(parent);
+    /* LVGL sizes a switch from LV_DPI_DEF (480), not the real display density,
+     * so on a 240 dpi phone it renders ~2x too large. Size it from the actual
+     * density so the control is the same physical size everywhere. */
+    lv_obj_set_size(sw, ui_dpx(52, g_dpi), ui_dpx(32, g_dpi));
     /* OFF is a Material surface-variant track with an outline knob, not the
      * LVGL default light grey that disappears on a dark card. */
     lv_obj_set_style_bg_color(sw, mrole(MATERIAL_SURFACE_VARIANT), LV_PART_MAIN);
@@ -2251,12 +2290,32 @@ void build_interactive_screen(int /*dpi*/) {
 static void build_status_screen(const char* header, const char* title,
                                 const char* initial_status, const char* footer,
                                 const char* extra_key = nullptr,
-                                const char* extra_value = nullptr) {
+                                const char* extra_value = nullptr,
+                                int top_spacer_dp = 0,
+                                bool with_capture = false) {
     lv_obj_t* screen = make_screen(g_theme, g_dpi);
     UiScaffold ui = ui_make_scaffold(screen, header, true);
     lv_obj_t* body = ui.body;
-    lv_obj_set_flex_align(body, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_START);
+    /* A reserved band must push the text down, so the content is top-aligned
+     * in that case: with the default vertical centring an overflowing body
+     * would shift the whole column up and the text would end up back inside
+     * the band. */
+    lv_obj_set_flex_align(body,
+                          top_spacer_dp > 0 ? LV_FLEX_ALIGN_START
+                                            : LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+
+    /* Reserve a band at the top of the body for a native overlay (the camera
+     * preview). The overlay is a separate SurfaceView on top of this one, so
+     * anything drawn here would be covered; the spacer pushes the text below. */
+    if (top_spacer_dp > 0) {
+        lv_obj_t* spacer = lv_obj_create(body);
+        lv_obj_set_width(spacer, LV_PCT(100));
+        lv_obj_set_height(spacer, ui_dpx(top_spacer_dp, g_dpi));
+        lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_border_width(spacer, 0, LV_PART_MAIN);
+        ui_decorative(spacer);
+    }
 
     lv_obj_t* panel = ui_make_section(body, nullptr);
     lv_obj_set_width(panel, LV_PCT(100));
@@ -2264,6 +2323,15 @@ static void build_status_screen(const char* header, const char* title,
     lv_obj_t* heading = ui_make_label(panel, title, g_tx.f_title, g_pal.text);
     lv_obj_set_width(heading, LV_PCT(100));
     make_status_line(panel, initial_status);
+
+    /* Capture lives in the LVGL flow (not a native overlay) so it can never
+     * cover the footer or the status line, at any density. It sits directly
+     * under the status so the primary action is visible without scrolling. */
+    if (with_capture && g_on_capture) {
+        lv_obj_t* capture = ui_make_button(panel, "Capture", UI_BUTTON_FILLED, false);
+        lv_obj_set_width(capture, LV_PCT(100));
+        lv_obj_add_event_cb(capture, on_capture_clicked, LV_EVENT_CLICKED, nullptr);
+    }
 
     lv_obj_t* info = ui_make_section(body, "DETAILS");
     lv_obj_set_width(info, LV_PCT(100));
@@ -2288,12 +2356,17 @@ static void build_status_screen(const char* header, const char* title,
 }
 
 void build_camera_screen(int /*dpi*/) {
-    /* LvglCameraPreview drains Camera2 frames locally and never renders them to
-     * the LVGL surface. Say so on the screen instead of promising a preview. */
+    /* The sample's native Camera2 preview overlay draws into the band reserved
+     * here, so the LVGL text starts below it and the two never overlap. The
+     * overlay is positioned by CameraSampleActivity from the same constants. */
+    const int body_top_dp = 52 + 56;   /* status bar + app bar */
+    const int band_bottom_dp = CAMERA_PREVIEW_TOP_DP + CAMERA_PREVIEW_HEIGHT_DP;
     build_status_screen("Camera Sample", "Camera2 Preview",
                         "Frames processed locally; no on-screen preview",
-                        "Frames are processed locally; camera imagery is not rendered on this surface",
-                        "Preview", "not rendered (frames processed locally)");
+                        "Live preview is a native overlay above this surface",
+                        "Preview", "native overlay",
+                        band_bottom_dp - body_top_dp,
+                        true);
 }
 
 /* ---- Game sample: tap the target ---------------------------------------- */

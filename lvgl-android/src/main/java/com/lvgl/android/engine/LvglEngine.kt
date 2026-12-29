@@ -136,14 +136,21 @@ class LvglEngine private constructor() {
      * Full teardown for an owner that truly owns the engine (an input-method
      * service, which runs in its own process). Normal activities must use
      * [deinitDisplay] instead so the engine survives activity switches.
+     *
+     * The handle is cleared *before* the native teardown so a caller that reads
+     * it afterwards bails out instead of using an engine that is being freed.
+     * Do not call other engine methods concurrently with this one: a call that
+     * already read the handle can still be in flight while native code frees it.
      */
     @Synchronized
     fun shutdown() {
-        if (nativeHandle == 0L) return
+        val handle = nativeHandle
+        if (handle == 0L) return
         activeOwner = null
-        nativeDeinitDisplay(nativeHandle)   /* stop drawing so the join is fast */
-        nativeDestroy(nativeHandle)
+        /* Clear first: new callers stop here rather than racing the teardown. */
         nativeHandle = 0L
+        nativeDeinitDisplay(handle)   /* stop drawing so the join is fast */
+        nativeDestroy(handle)
     }
 
     /**
@@ -370,6 +377,12 @@ class LvglEngine private constructor() {
          * not implement theming stays source-compatible.
          */
         fun toggleDarkMode() {}
+
+        /**
+         * The built-in camera screen's Capture button was tapped. Default no-op
+         * so a navigator that does not capture stills stays source-compatible.
+         */
+        fun captureStill() {}
     }
 
     /**

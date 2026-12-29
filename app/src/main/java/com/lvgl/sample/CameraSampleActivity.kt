@@ -18,7 +18,6 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
@@ -44,7 +43,6 @@ class CameraSampleActivity : LvglActivity() {
     private lateinit var preview: LvglCameraPreview
     private var previewView: SurfaceView? = null
     private var hintView: TextView? = null
-    private var captureButton: Button? = null
     private var previewSurface: Surface? = null
     private var cameraIds: List<String> = emptyList()
     private var cameraIndex = 0
@@ -115,9 +113,15 @@ class CameraSampleActivity : LvglActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).roundToInt()
 
-    /** Pixel bounds of the fixed preview band above the LVGL status cards. */
-    private fun previewBand(): Pair<Int, Int> =
-        (resources.displayMetrics.widthPixels - dp(48)) to dp(180)
+    /**
+     * Pixel bounds of the preview band. The LVGL camera screen reserves the same
+     * band (`CAMERA_PREVIEW_TOP_DP` / `CAMERA_PREVIEW_HEIGHT_DP` in demo_ui.h)
+     * and pushes its text below it, so the overlay never covers LVGL content.
+     */
+    private fun previewBand(): Pair<Int, Int> = Pair(
+        resources.displayMetrics.widthPixels - dp(PREVIEW_SIDE_MARGIN_DP),
+        dp(PREVIEW_HEIGHT_DP),
+    )
 
     /** Fits [aspect] inside [band] (letterbox/pillarbox) without stretching. */
     private fun fitPreview(aspect: Float, band: Pair<Int, Int>): Pair<Int, Int> {
@@ -138,7 +142,7 @@ class CameraSampleActivity : LvglActivity() {
         val params = view.layoutParams as? FrameLayout.LayoutParams ?: return
         val band = previewBand()
         val (width, height) = fitPreview(previewAspect, band)
-        val topMargin = dp(112) + (band.second - height) / 2
+        val topMargin = dp(PREVIEW_TOP_DP) + (band.second - height) / 2
         if (params.width == width && params.height == height && params.topMargin == topMargin) {
             return
         }
@@ -212,9 +216,12 @@ class CameraSampleActivity : LvglActivity() {
         val metrics = resources.displayMetrics
         addContentView(
             view,
-            FrameLayout.LayoutParams(metrics.widthPixels - dp(48), dp(180)).apply {
+            FrameLayout.LayoutParams(
+                metrics.widthPixels - dp(PREVIEW_SIDE_MARGIN_DP),
+                dp(PREVIEW_HEIGHT_DP)
+            ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(112)
+                topMargin = dp(PREVIEW_TOP_DP)
             }
         )
         previewView = view
@@ -231,33 +238,12 @@ class CameraSampleActivity : LvglActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                /* The preview band ends at dp(292); the LVGL "Camera2 Preview"
-                 * heading starts a few dp below. Keep the short hint in that
-                 * gap so it never covers either the preview or LVGL text. */
-                topMargin = dp(292)
+                /* Just below the band; the LVGL "Camera2 Preview" heading starts
+                 * below the same band, so the hint never covers either. */
+                topMargin = dp(PREVIEW_TOP_DP + PREVIEW_HEIGHT_DP + 4)
             }
         )
         hintView = hint
-
-        val capture = Button(this).apply {
-            text = getString(R.string.camera_capture_button)
-            isAllCaps = false
-            setOnClickListener { captureStill() }
-        }
-        addContentView(
-            capture,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                /* The LVGL camera content ends well above this; placing the
-                 * native button in the clear band above the footer keeps it
-                 * tappable without covering the live status line. */
-                topMargin = dp(700)
-            }
-        )
-        captureButton = capture
     }
 
     private fun removePreviewOverlay() {
@@ -265,8 +251,6 @@ class CameraSampleActivity : LvglActivity() {
         previewView = null
         hintView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         hintView = null
-        captureButton?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        captureButton = null
         previewSurface = null
     }
 
@@ -286,6 +270,11 @@ class CameraSampleActivity : LvglActivity() {
         preview.captureStillJpeg { result ->
             runOnUiThread { onStillCaptured(result) }
         }
+    }
+
+    /** The built-in camera screen's Capture button (see ui_set_capture_hook). */
+    override fun onCaptureStill() {
+        captureStill()
     }
 
     /** Writes the JPEG into this app's own Pictures dir (no storage permission). */
@@ -434,5 +423,11 @@ class CameraSampleActivity : LvglActivity() {
     companion object {
         private const val TAG = "CameraSampleActivity"
         private const val CAMERA_PERMISSION_REQUEST = 1001
+        /* Must match CAMERA_PREVIEW_TOP_DP / CAMERA_PREVIEW_HEIGHT_DP in
+         * lvgl-android/src/main/cpp/demo_ui.h: the LVGL camera screen reserves
+         * this band and starts its text below it. */
+        private const val PREVIEW_TOP_DP = 112
+        private const val PREVIEW_HEIGHT_DP = 220
+        private const val PREVIEW_SIDE_MARGIN_DP = 48
     }
 }

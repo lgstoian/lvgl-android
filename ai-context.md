@@ -218,13 +218,45 @@ passing.
 
 ### LVGL User Data APIs
 
-**Fact**: `lv_display_set_user_data()`, `lv_display_get_user_data()`, `lv_indev_set_user_data()`, `lv_indev_get_user_data()` available in LVGL 9.6.0.
+**Fact**: `lv_display_set_user_data()`, `lv_display_get_user_data()`, `lv_indev_set_user_data()`, `lv_indev_get_user_data()` available in LVGL 9.6.x.
 
 ### LV_THEME_DEFAULT_LIGHT Not Defined
 
-**Problem**: LVGL 9.6.0 doesn't define `LV_THEME_DEFAULT_LIGHT`.
+**Problem**: LVGL 9.6.x doesn't define `LV_THEME_DEFAULT_LIGHT`.
 
 **Solution**: Use `0` for light mode, `LV_THEME_DEFAULT_DARK` for dark mode.
+
+### `LV_COLOR_DEPTH` Deprecated in LVGL 9.6
+
+**Problem**: Defining `LV_COLOR_DEPTH` logs `#warning LV_COLOR_DEPTH is deprecated
+and will be removed in a future release. Define LV_COLOR_FORMAT_DEFAULT instead`.
+
+**Root Cause**: LVGL 9.6 replaced the depth macro with a colour-format token and
+derives the depth from it (`include/lvgl/config/lv_conf_internal.h`). It is still
+accepted, so the build succeeds — only the warning is new.
+
+**Solution**: Define the format instead. `LV_COLOR_FORMAT_XRGB8888` is
+byte-identical to the old depth-32 layout (`{B,G,R,X}` in memory on
+little-endian), so the flush callback's R/B swap and the Kotlin `RGBA_8888`
+window format are unchanged. Never set both: defining the format suppresses the
+legacy macro.
+
+### Deprecated `lv_obj_*_flag` APIs in LVGL 9.6
+
+**Problem**: `lv_obj_add_flag`, `lv_obj_remove_flag`, `lv_obj_set_flag`,
+`lv_obj_has_flag` and `lv_obj_has_flag_any` all emit
+`-Wdeprecated-declarations` in LVGL 9.6.
+
+**Root Cause**: LVGL 9.6 replaced the generic flag API with dedicated per-flag
+setters and predicates (`lv_obj_set_hidden`, `lv_obj_set_clickable`,
+`lv_obj_is_clickable`, …).
+
+**Solution**: Prefer the dedicated APIs in new code where a setter exists.
+`lvgl-android` keeps the generic calls (several used flags have no dedicated
+setter, e.g. `LV_OBJ_FLAG_FLOATING` and `LV_OBJ_FLAG_USER_1`) and silences the
+warning with a file-local `#pragma GCC diagnostic ignored
+"-Wdeprecated-declarations"`; `native-tests/test_main.cpp` uses the dedicated
+`lv_obj_is_clickable` so it builds warning-free.
 
 ## Kotlin/JNI
 

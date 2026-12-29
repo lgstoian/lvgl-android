@@ -212,9 +212,9 @@
     },
     {
       "id": "BC-013",
-      "title": "LV_THEME_DEFAULT_LIGHT is undefined in LVGL 9.6.0",
+      "title": "LV_THEME_DEFAULT_LIGHT is undefined in LVGL 9.6.x",
       "decision": "Define LV_THEME_DEFAULT_LIGHT as 0 when the header does not provide it.",
-      "rationale": "LVGL 9.6.0 does not define the light theme constant, so referencing it fails to compile.",
+      "rationale": "LVGL 9.6.x does not define the light theme constant, so referencing it fails to compile.",
       "consequences": [
         "Light mode uses 0; dark mode uses LV_THEME_DEFAULT_DARK.",
         "The fallback must stay guarded by #ifndef."
@@ -756,6 +756,29 @@
         "Do not treat a toolchain warning as a gate."
       ],
       "ai_hint": "If a guard goes green after a regression, check first whether its input was malformed, whether the detector actually ran, and whether the canary still fails on a broken fixture."
+    },
+    {
+      "id": "BC-038",
+      "title": "Live LVGL state is read on the render thread, never the UI thread",
+      "decision": "captureFrame() and dumpLayoutReport() dispatch a task to the render thread and wait (bounded) for it; a caller already on the render thread runs the task inline. The frame snapshot copies the buffer the flush callback last rendered into, recorded on the render thread, instead of reading fb1/fb2 from the UI thread. The render task queue is only cleared under engine->mutex.",
+      "rationale": "The render thread writes the framebuffers while flushing, so a UI-thread read tears; the old captureFrame() read fb1 without any lock the flush path holds. The layout report read its result after a timed-out wait, racing a late task. And waiting on the render thread from the render thread would stall it for the whole timeout.",
+      "consequences": [
+        "An introspection call from a node callback runs inline instead of deadlocking on itself.",
+        "A timed-out dispatch returns an empty result and never reads shared state a late task can still write.",
+        "The frame snapshot is a complete frame, never a torn one.",
+        "A stale task can never outlive the display it was queued against."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_port.cpp"
+      ],
+      "symbols": ["run_on_lvgl_thread", "lastFlushed", "clear_task_queue"],
+      "see_also": ["BC-002", "BC-003"],
+      "do_not": [
+        "Do not read fb1/fb2 or any LVGL object from the UI thread.",
+        "Do not schedule a task and wait for it on the thread that has to run it.",
+        "Do not clear the render task queue without holding engine->mutex."
+      ],
+      "ai_hint": "A torn frame or a stalled render thread usually means live LVGL state was read from the wrong thread."
     }
   ]
 }

@@ -331,6 +331,11 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         lv_obj_add_event_cb(obj, ui_node_event, LV_EVENT_CLICKED, nullptr);
     } else if (type == "slider") {
         obj = ui_make_slider(parent, node.get("value").asInt(0));
+        /* ui_make_slider grows to fill a row. In a column card that grows the
+         * HEIGHT, so the card's content box excludes the track and the slider
+         * is clipped by the card's bottom edge. Keep it a fixed-height row. */
+        lv_obj_set_flex_grow(obj, 0);
+        lv_obj_set_width(obj, LV_PCT(100));
         lv_slider_set_range(obj, node.get("min").asInt(0), node.get("max").asInt(100));
         lv_obj_add_event_cb(obj, ui_node_event, LV_EVENT_VALUE_CHANGED, nullptr);
     } else if (type == "switch") {
@@ -342,6 +347,9 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         lv_obj_add_event_cb(obj, ui_node_event, LV_EVENT_VALUE_CHANGED, nullptr);
     } else if (type == "progress") {
         obj = ui_make_progress(parent, node.get("value").asInt(0));
+        /* Same row-vs-column grow trap as the slider above. */
+        lv_obj_set_flex_grow(obj, 0);
+        lv_obj_set_width(obj, LV_PCT(100));
         lv_bar_set_range(obj, 0, node.get("max").asInt(100));
     } else if (type == "arc") {
         obj = ui_make_arc(parent, node.get("value").asInt(0));

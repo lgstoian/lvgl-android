@@ -295,7 +295,9 @@ if ($crashAfter -gt $crashBefore) {
 # this tag after its first refresh. Any warning fails the walk.
 $lint = Invoke-Native { & $adb logcat -d -s LVGLLayout 2>&1 }
 if ("$lint" -match "LVGLLayout") {
-    $lint.ToString().Split("`n") | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
+    # $lint is an array of logcat lines; ToString() on an array prints
+    # "System.Object[]" and hides the very details this failure needs.
+    $lint | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
     Fail "Layout lint reported issues (see LVGLLayout above)"
 }
 elseif (-not $hasLog) {

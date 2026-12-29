@@ -12,7 +12,11 @@
 extern "C" {
 #endif
 
-#define LV_COLOR_DEPTH 32
+/* LVGL 9.6 deprecates LV_COLOR_DEPTH in favour of LV_COLOR_FORMAT_DEFAULT
+ * (removed in v10). XRGB8888 is byte-identical to the old depth-32 layout:
+ * {B,G,R,X} in memory on little-endian, which is exactly what the flush
+ * callback's R/B swap and the Kotlin RGBA_8888 window format expect. */
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_XRGB8888
 
 #define LV_USE_STDLIB_MALLOC    LV_STDLIB_CLIB
 #define LV_USE_STDLIB_STRING    LV_STDLIB_CLIB
