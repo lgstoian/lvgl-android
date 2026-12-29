@@ -44,6 +44,7 @@ namespace lvgl_android {
 struct AppScreen {
     std::string title;
     bool        show_back = true;
+    bool        full_bleed = false;
     std::string json;
 };
 
@@ -60,11 +61,12 @@ static std::map<lv_obj_t*, std::string> g_nodeIds;
 static std::map<std::string, lv_obj_t*> g_idToNode;
 
 void ui_register_app_screen(int screen_id, const char* title, bool show_back,
-                            const char* json) {
+                            bool full_bleed, const char* json) {
     AppScreen s;
-    s.title     = title ? title : "";
-    s.show_back = show_back;
-    s.json      = json ? json : "";
+    s.title      = title ? title : "";
+    s.show_back  = show_back;
+    s.full_bleed = full_bleed;
+    s.json       = json ? json : "";
     std::lock_guard<std::mutex> lock(g_registryMutex);
     g_appScreens[screen_id] = std::move(s);
 }
@@ -1042,16 +1044,24 @@ bool ui_build_app_screen(int screen_id, int dpi) {
     g_idToNode.clear();
 
     lv_obj_t* screen = ui_begin_screen(dpi);
-    UiScaffold scaffold = ui_make_scaffold(screen, spec.title.c_str(),
-                                           spec.show_back);
+
+    /* A full-bleed screen has no status bar and no app bar: the content is the
+     * whole screen, centred on both axes. That is what a watch face, a game
+     * board or a camera viewfinder needs, and the scaffold would inset it. */
+    lv_obj_t* body = screen;
+    if (spec.full_bleed) {
+        lv_obj_set_flex_align(screen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_CENTER);
+    } else {
+        body = ui_make_scaffold(screen, spec.title.c_str(), spec.show_back).body;
+    }
 
     JsonParser parser(spec.json);
     const JsonValue root = parser.parse();
     if (root.type == JsonValue::Array) {
-        build_children(root, scaffold.body);
+        build_children(root, body);
     } else if (root.type == JsonValue::Object) {
-        /* Also accept a single root node. */
-        build_node(root, scaffold.body);
+        build_node(root, body);
     }
     return true;
 }

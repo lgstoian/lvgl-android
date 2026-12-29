@@ -95,12 +95,16 @@ object LvglUi {
      * @param id stable screen id; must be at least [APP_SCREEN_BASE].
      * @param title optional app-bar title.
      * @param showBack whether the app bar shows a back button.
+     * @param fullBleed when true the screen has no status bar and no app bar:
+     *   the content is the whole screen, centred on both axes. Use it for a
+     *   watch face, a game board or a viewfinder.
      * @param content the screen tree.
      */
     fun registerScreen(
         id: Int,
         title: String = "",
         showBack: Boolean = true,
+        fullBleed: Boolean = false,
         content: LvglUiScope.() -> Unit,
     ) {
         require(id >= APP_SCREEN_BASE) { "App screen ids must be >= $APP_SCREEN_BASE (got $id)" }
@@ -112,7 +116,7 @@ object LvglUi {
         /* The receiver is always installed so node callbacks work even when no
          * global listener is set. */
         LvglEngine.instance.uiEventListener = receiver
-        LvglEngine.instance.registerScreen(id, title, showBack, json)
+        LvglEngine.instance.registerScreen(id, title, showBack, fullBleed, json)
     }
 
     /** Removes a previously registered screen. */
@@ -121,6 +125,16 @@ object LvglUi {
         trees.remove(id)
         LvglEngine.instance.unregisterScreen(id)
     }
+
+    /**
+     * The JSON wire format of a registered screen's tree, or `null` when [id]
+     * has no registered tree.
+     *
+     * The host-side renderer (`native-tests/lvgl_render`) consumes exactly this
+     * format, so an app can render its own screen on the host while designing
+     * it instead of round-tripping through a device.
+     */
+    fun screenJson(id: Int): String? = trees[id]?.let { LvglJson.encode(it) }
 
     /**
      * Read-only snapshot of the id-assigned tree of [screenId], or `null` when

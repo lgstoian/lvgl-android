@@ -66,6 +66,11 @@ properties. Since v1.3.0 it also exposes
 snapshot to the native engine (and calls the `nativeSetMotionConfig` JNI
 setter). Access it via `LvglEngine.instance`.
 
+`registerScreen(id, title, showBack, fullBleed, json)` takes a `fullBleed` flag:
+when true the screen has no status bar and no app bar, and its content is
+centred on both axes. That is what a watch face, a game board or a viewfinder
+needs, and the scaffold would inset it.
+
 If `liblvgl_android.so` cannot be loaded, `initialize()` records the reason in
 `nativeLoadError` instead of crashing, so an app can show a friendly message.
 
@@ -122,7 +127,15 @@ class HelloActivity : LvglActivity() {
 Node callbacks (the trailing lambdas of `button`, `slider`, `toggle`, `checkbox`
 and `dropdown`) are invoked on the LVGL thread; [LvglUi.listener] is an
 additional screen-level hook. [LvglUi.updateNode] patches text, value, checked
-state or visibility from any thread.
+state, visibility or a drawing shape's transform from any thread.
+
+`registerScreen` also takes `fullBleed` (default false): a full-bleed screen has
+no status bar and no app bar, and its content is centred on both axes.
+
+[LvglUi.screenJson] returns a registered screen's JSON wire format, which is
+what the host-side renderer (`native-tests/lvgl_render`) consumes. It lets an app
+render its own screen on the host while designing it, instead of round-tripping
+through a device.
 
 ### `LvglUiScope`
 

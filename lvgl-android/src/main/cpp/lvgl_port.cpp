@@ -1558,13 +1558,14 @@ Java_com_lvgl_android_engine_LvglEngine_nativeRegisterScreen(JNIEnv* env, jobjec
                                                              jlong handle, jint id,
                                                              jstring title,
                                                              jboolean show_back,
+                                                             jboolean full_bleed,
                                                              jstring json) {
     auto* engine = fromHandle(handle);
     if (!engine) return;
     const char* t = env->GetStringUTFChars(title, nullptr);
     const char* j = env->GetStringUTFChars(json, nullptr);
     ui_register_app_screen(static_cast<int>(id), t ? t : "",
-                           show_back != 0, j ? j : "");
+                           show_back != 0, full_bleed != 0, j ? j : "");
     if (t) env->ReleaseStringUTFChars(title, t);
     if (j) env->ReleaseStringUTFChars(json, j);
 }

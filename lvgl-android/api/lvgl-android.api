@@ -287,7 +287,7 @@ public final class com/lvgl/android/engine/LvglEngine {
 	public final fun onTouchEvent (IFF)V
 	public final fun pause ()V
 	public final fun refreshDeviceInfo ()V
-	public final fun registerScreen (ILjava/lang/String;ZLjava/lang/String;)V
+	public final fun registerScreen (ILjava/lang/String;ZZLjava/lang/String;)V
 	public final fun resume ()V
 	public final fun setBatteryLevel (IZ)V
 	public final fun setDeviceInfo (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
@@ -1441,8 +1441,9 @@ public final class com/lvgl/android/ui/LvglUi {
 	public static final field APP_SCREEN_BASE I
 	public static final field INSTANCE Lcom/lvgl/android/ui/LvglUi;
 	public final fun getListener ()Lcom/lvgl/android/ui/LvglUiListener;
-	public final fun registerScreen (ILjava/lang/String;ZLkotlin/jvm/functions/Function1;)V
-	public static synthetic fun registerScreen$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun registerScreen (ILjava/lang/String;ZZLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun registerScreen$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;ZZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun screenJson (I)Ljava/lang/String;
 	public final fun setListener (Lcom/lvgl/android/ui/LvglUiListener;)V
 	public final fun unregisterScreen (I)V
 	public final fun updateNode (ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V

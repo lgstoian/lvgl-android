@@ -16,8 +16,9 @@
  *   lvgl_render json:face.json out.png 600 600 440
  *
  * Options (before the positional arguments):
- *   --dark     render with the dark Material palette
- *   --lint     print the layout-lint report to stdout as JSON
+ *   --dark        render with the dark Material palette
+ *   --lint        print the layout-lint report to stdout as JSON
+ *   --full-bleed  register the JSON screen without the status bar and app bar
  */
 #include "demo_ui.h"
 #include "lvgl/lvgl.h"
@@ -46,6 +47,7 @@ std::vector<uint8_t> g_frame;
 const char* g_out_path = nullptr;
 bool g_wrote_png = false;
 bool g_want_lint = false;
+bool g_full_bleed = false;
 
 uint32_t tick_cb() { return 0; }
 
@@ -92,6 +94,8 @@ int main(int argc, char** argv) {
             dark = true;
         } else if (std::strcmp(argv[i], "--lint") == 0) {
             g_want_lint = true;
+        } else if (std::strcmp(argv[i], "--full-bleed") == 0) {
+            g_full_bleed = true;
         } else {
             positional.push_back(argv[i]);
         }
@@ -148,7 +152,7 @@ int main(int argc, char** argv) {
 
     const int screen_id = (builtin_id >= 0) ? builtin_id : kAppId;
     if (builtin_id < 0) {
-        ui_register_app_screen(kAppId, "", false, json.c_str());
+        ui_register_app_screen(kAppId, "", false, g_full_bleed, json.c_str());
     }
 
     launch_screen(screen_id, g_dpi, theme);

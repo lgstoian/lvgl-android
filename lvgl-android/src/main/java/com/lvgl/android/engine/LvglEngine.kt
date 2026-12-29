@@ -54,6 +54,7 @@ class LvglEngine private constructor() {
         val id: Int,
         val title: String,
         val showBack: Boolean,
+        val fullBleed: Boolean,
         val json: String,
     )
 
@@ -90,7 +91,7 @@ class LvglEngine private constructor() {
         cachedMotionConfig?.let { nativeSetMotionConfig(nativeHandle, it) }
         cachedDeviceInfo?.let { nativePushDeviceInfo(it) }
         registeredScreens.values.forEach {
-            nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.json)
+            nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.fullBleed, it.json)
         }
     }
 
@@ -303,11 +304,23 @@ class LvglEngine private constructor() {
     /**
      * Registers an app-defined screen (Kotlin UI builder). The JSON tree is
      * rendered by the native UI kit; see `com.lvgl.android.ui.LvglUi`.
+     *
+     * @param fullBleed when true the screen has no status bar and no app bar:
+     *   the content is the whole screen, centred on both axes. Use it for a
+     *   watch face, a game board or a viewfinder.
      */
     @Synchronized
-    fun registerScreen(id: Int, title: String, showBack: Boolean, json: String) {
-        registeredScreens[id] = RegisteredScreen(id, title, showBack, json)
-        if (nativeHandle != 0L) nativeRegisterScreen(nativeHandle, id, title, showBack, json)
+    fun registerScreen(
+        id: Int,
+        title: String,
+        showBack: Boolean,
+        fullBleed: Boolean,
+        json: String,
+    ) {
+        registeredScreens[id] = RegisteredScreen(id, title, showBack, fullBleed, json)
+        if (nativeHandle != 0L) {
+            nativeRegisterScreen(nativeHandle, id, title, showBack, fullBleed, json)
+        }
     }
 
     /** Removes a previously registered app-defined screen. */
@@ -435,7 +448,8 @@ class LvglEngine private constructor() {
     private external fun nativeGetLastError(handle: Long): String?
     private external fun nativeDumpLayoutReport(handle: Long): String
     private external fun nativeRegisterScreen(
-        handle: Long, id: Int, title: String, showBack: Boolean, json: String
+        handle: Long, id: Int, title: String, showBack: Boolean, fullBleed: Boolean,
+        json: String
     )
     private external fun nativeUnregisterScreen(handle: Long, id: Int)
     private external fun nativeUpdateNode(handle: Long, screenId: Int, nodeId: String, json: String)

@@ -309,7 +309,7 @@ constexpr int CAMERA_PREVIEW_HEIGHT_DP = 220;
 lv_obj_t* ui_begin_screen(int dpi);
 
 void ui_register_app_screen(int screen_id, const char* title, bool show_back,
-                            const char* json);
+                            bool full_bleed, const char* json);
 void ui_unregister_app_screen(int screen_id);
 /* Drop node ids belonging to a previous app screen. Called by launch_screen
  * for every built-in screen so a stale node pointer can never be updated. */

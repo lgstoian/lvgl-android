@@ -443,7 +443,7 @@ static void test_app_screen_drawing_shapes() {
         "]}]";
 
     UiTheme theme{};
-    ui_register_app_screen(1000, "", false, kJson);
+    ui_register_app_screen(1000, "", false, false, kJson);
 
     for (int pass = 0; pass < 2; ++pass) {
         launch_screen(1000, kDpi, theme);
