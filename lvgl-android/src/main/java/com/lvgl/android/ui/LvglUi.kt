@@ -189,8 +189,9 @@ object LvglUi {
         pivotX: Float? = null,
         pivotY: Float? = null,
         scale: Float? = null,
+        color: Int? = null,
     ) {
-        val json = updateNodeJson(text, value, checked, visible, rotationDeg, pivotX, pivotY, scale)
+        val json = updateNodeJson(text, value, checked, visible, rotationDeg, pivotX, pivotY, scale, color)
         LvglEngine.instance.updateNode(screenId, nodeId, json)
         observers.forEach {
             it.onNodeUpdated(screenId, nodeId, text, value, checked, visible)
@@ -213,6 +214,7 @@ object LvglUi {
         pivotX: Float?,
         pivotY: Float?,
         scale: Float?,
+        color: Int?,
     ): String = JsonObject().apply {
         text?.let { put("text", it) }
         value?.let { put("value", it) }
@@ -222,6 +224,7 @@ object LvglUi {
         pivotX?.let { put("px", it) }
         pivotY?.let { put("py", it) }
         scale?.let { put("scale", it) }
+        color?.let { put("c", it) }
     }.toString()
 
     /** Flattens the node callbacks of a tree into a node-id -> handler map. */

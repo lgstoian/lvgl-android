@@ -1479,8 +1479,8 @@ public final class com/lvgl/android/ui/LvglUi {
 	public final fun screenJson (I)Ljava/lang/String;
 	public final fun setListener (Lcom/lvgl/android/ui/LvglUiListener;)V
 	public final fun unregisterScreen (I)V
-	public final fun updateNode (ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V
-	public static synthetic fun updateNode$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)V
+	public final fun updateNode (ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;)V
+	public static synthetic fun updateNode$default (Lcom/lvgl/android/ui/LvglUi;ILjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;ILjava/lang/Object;)V
 }
 
 public abstract class com/lvgl/android/ui/LvglUiEvent {

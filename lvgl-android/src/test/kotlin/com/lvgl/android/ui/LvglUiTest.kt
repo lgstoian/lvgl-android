@@ -274,16 +274,19 @@ class LvglUiTest {
         val json = LvglUi.updateNodeJson(
             text = null, value = null, checked = null, visible = null,
             rotationDeg = 123.4f, pivotX = null, pivotY = null, scale = null,
+            color = null,
         )
         assertEquals("{\"rot\":123.4}", json)
 
         val both = LvglUi.updateNodeJson(
             text = "x", value = 1, checked = true, visible = false,
             rotationDeg = null, pivotX = 10f, pivotY = 20f, scale = 0.5f,
+            color = 0xC0392B,
         )
         assertTrue(both.contains("\"text\":\"x\""))
         assertTrue(both.contains("\"px\":10.0"))
         assertTrue(both.contains("\"py\":20.0"))
         assertTrue(both.contains("\"scale\":0.5"))
+        assertTrue(both.contains("\"c\":12597547"))
     }
 }

@@ -1054,6 +1054,13 @@ static void apply_update(lv_obj_t* obj, const JsonValue& v) {
         else           lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
     }
 
+    /* A label's colour, so a weekend day can be told from a weekday without
+     * rebuilding the screen. */
+    const JsonValue& color = v.get("c");
+    if (color.type == JsonValue::Number && lv_obj_check_type(obj, &lv_label_class)) {
+        lv_obj_set_style_text_color(obj, to_lv_color(static_cast<int>(color.asInt(0))), 0);
+    }
+
     /* Drawing shapes only: rotate or rescale about the pivot set at build time.
      * The pivot is re-derived from the object's own position, so an update does
      * not need to carry it. */
