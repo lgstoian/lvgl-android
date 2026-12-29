@@ -123,6 +123,12 @@ jobs:
         # The hosted runner has no /dev/kvm: an API 36 system image can take
         # well over the 10-minute default to boot under software emulation.
         emulator-boot-timeout: 1500
+        # More RAM and two extra cores for the TCG-emulated system server: with
+        # the default 2 GB it died between "Boot completed" and the first adb
+        # shell call ("Failure calling service input: Broken pipe"), which
+        # failed the gate before tools/ci-dynamic.sh ever ran.
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
+        disable-animations: true
         script: SMOKE_ONLY=1 RELEASE_APK=release-artifacts/app-universal-release.apk sh tools/ci-dynamic.sh
 
     - name: Generate checksums
@@ -192,4 +198,6 @@ jobs:
         arch: x86_64
         profile: pixel_5
         emulator-boot-timeout: 1500
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
+        disable-animations: true
         script: SMOKE_ONLY=1 sh tools/ci-dynamic.sh

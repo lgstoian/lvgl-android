@@ -1,5 +1,11 @@
 # Hardware smoke findings — Nubia Z2465N (adb 324450843961)
 
+> **Historical: this report covers the v1.1.0 build.** The FAILs below
+> (dead node callbacks, inert launcher taps, stale-screen-after-back and the
+> dashboard card cut-off) were fixed in later releases, and the camera preview
+> now renders as a native overlay. The current per-screen verdicts for both
+> test devices are in [v141/QA.md](v141/QA.md).
+
 Device: Nubia Z2465N, Android 16 / API 36, arm64-v8a, 1080x2392 @ 480 dpi, Mali GPU,
 3 physical cameras. APK: published signed `v1.1.0` universal release
 (`app-universal-release.apk`, 2,163,777 bytes) downloaded with

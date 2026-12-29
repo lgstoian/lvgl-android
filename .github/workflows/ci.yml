@@ -153,6 +153,12 @@ jobs:
         # No /dev/kvm on hosted runners: API 36 needs longer than the 10-minute
         # default to boot under software emulation.
         emulator-boot-timeout: 1500
+        # More RAM and two extra cores for the TCG-emulated system server; with
+        # the default 2 GB it can die between boot and the first instrumented
+        # run ("Starting 0 tests" / INSTRUMENTATION_ABORTED), and with it the
+        # runner fails before tools/ci-dynamic.sh can recover.
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
+        disable-animations: true
         script: sh tools/ci-dynamic.sh
     - name: Upload dynamic-test logs
       uses: actions/upload-artifact@v4
@@ -199,6 +205,8 @@ jobs:
         arch: x86_64
         profile: pixel_5
         emulator-boot-timeout: 1500
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
+        disable-animations: true
         script: SMOKE_ONLY=1 sh tools/ci-dynamic.sh
 
   # Host-side native tests: real LVGL + the production UI kit, compiled by the
