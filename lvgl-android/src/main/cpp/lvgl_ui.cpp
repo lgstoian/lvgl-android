@@ -483,7 +483,15 @@ static lv_color32_t color32_of(int rgb, int opa) {
     return out;
 }
 
-static FillSpec resolve_fill(const JsonValue& fill) {
+/* Resolves a fill paint into a spec the per-pixel loop can sample.
+ *
+ * Gradient geometry arrives in canvas dp and the rasteriser works in buffer
+ * pixels, so the shape's origin is subtracted and the result is scaled. Without
+ * that a gradient whose coordinates are far from the shape's own origin clamps
+ * to one end: the bottom VI rendered flat white while the top XII looked right,
+ * and every hand rendered uniformly light.
+ */
+static FillSpec resolve_fill(const JsonValue& fill, int origin_x, int origin_y, int w, int h) {
     FillSpec spec;
     if (fill.type != JsonValue::Object) return spec;
     const std::string kind = fill.get("k").asString("solid");
@@ -495,15 +503,24 @@ static FillSpec resolve_fill(const JsonValue& fill) {
     spec.radial   = (kind == "radial");
     spec.to       = color32_of(static_cast<int>(fill.get("b").asInt(0)), 255);
     if (spec.radial) {
-        spec.x1 = fill.get("cx").asFloat();
-        spec.y1 = fill.get("cy").asFloat();
-        spec.x2 = fill.get("r").asFloat();
+        spec.x1 = static_cast<float>(shape_px(fill.get("cx").asFloat()) - origin_x);
+        spec.y1 = static_cast<float>(shape_px(fill.get("cy").asFloat()) - origin_y);
+        spec.x2 = static_cast<float>(shape_px(fill.get("r").asFloat()));
         if (spec.x2 <= 0.f) spec.x2 = 1.f;
     } else {
-        spec.x1 = fill.get("x1").asFloat();
-        spec.y1 = fill.get("y1").asFloat();
-        spec.x2 = fill.get("x2").asFloat();
-        spec.y2 = fill.get("y2").asFloat();
+        /* Without explicit endpoints the gradient runs left to right across the
+         * shape, which is what a flat metallic fill wants. */
+        spec.x1 = fill.get("x1").type == JsonValue::Number
+                      ? static_cast<float>(shape_px(fill.get("x1").asFloat()) - origin_x) : 0.f;
+        spec.y1 = fill.get("y1").type == JsonValue::Number
+                      ? static_cast<float>(shape_px(fill.get("y1").asFloat()) - origin_y)
+                      : static_cast<float>(h) / 2.f;
+        spec.x2 = fill.get("x2").type == JsonValue::Number
+                      ? static_cast<float>(shape_px(fill.get("x2").asFloat()) - origin_x)
+                      : static_cast<float>(w);
+        spec.y2 = fill.get("y2").type == JsonValue::Number
+                      ? static_cast<float>(shape_px(fill.get("y2").asFloat()) - origin_y)
+                      : static_cast<float>(h) / 2.f;
     }
     return spec;
 }
@@ -631,7 +648,7 @@ static lv_obj_t* build_polygon(const JsonValue& node, lv_obj_t* parent) {
 
     to_buffer_pixels(pts, origin_x, origin_y);
     rasterize_polygon(buf, pts.data(), static_cast<int>(pts.size() / 2),
-                      resolve_fill(node.get("fill")));
+                      resolve_fill(node.get("fill"), origin_x, origin_y, w, h));
     lv_canvas_set_draw_buf(canvas, buf);
 
     apply_transform(canvas, node);

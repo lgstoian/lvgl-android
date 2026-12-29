@@ -405,6 +405,18 @@ static void test_dialog_body_tap_does_not_dismiss() {
     CHECK(g_dialog_actions == 0);
 }
 
+/* Collects live objects of a class under root, in tree order. */
+static void collect_type(lv_obj_t* root, const lv_obj_class_t* cls,
+                         std::vector<lv_obj_t*>& out) {
+    const uint32_t count = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < count; ++i) {
+        lv_obj_t* child = lv_obj_get_child(root, i);
+        if (!child) continue;
+        if (lv_obj_check_type(child, cls)) out.push_back(child);
+        collect_type(child, cls, out);
+    }
+}
+
 /* Counts live objects of a class under root. */
 static int count_type(lv_obj_t* root, const lv_obj_class_t* cls) {
     int n = 0;
@@ -466,6 +478,53 @@ static void test_app_screen_drawing_shapes() {
     ui_reset_app_screen();
 }
 
+/*
+ * A polygon's gradient is authored in canvas dp but rasterised in buffer
+ * pixels. When the two were mixed up, a shape far from the canvas origin
+ * clamped to one end of its gradient: the bottom VI rendered flat white while
+ * the top XII looked correct, and every hand rendered uniformly light.
+ */
+static void test_polygon_gradient_is_resolved_in_shape_space() {
+    static const char* kJson =
+        "[{\"t\":\"canvas\",\"w\":340,\"h\":340,\"children\":["
+        "{\"t\":\"polygon\",\"points\":[10,10,40,10,40,60,10,60],"
+        "\"fill\":{\"k\":\"linear\",\"a\":16777215,\"b\":0,\"x1\":10,\"y1\":10,\"x2\":10,\"y2\":60}},"
+        "{\"t\":\"polygon\",\"points\":[200,200,230,200,230,250,200,250],"
+        "\"fill\":{\"k\":\"linear\",\"a\":16777215,\"b\":0,\"x1\":200,\"y1\":200,\"x2\":200,\"y2\":250}}"
+        "]}]";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kJson);
+    launch_screen(1000, kDpi, theme);
+    pump(700);
+    lv_obj_update_layout(lv_screen_active());
+    pump(100);
+
+    std::vector<lv_obj_t*> canvases;
+    collect_type(lv_screen_active(), &lv_canvas_class, canvases);
+    CHECK(canvases.size() == 2);
+
+    for (lv_obj_t* canvas : canvases) {
+        lv_draw_buf_t* buf = lv_canvas_get_draw_buf(canvas);
+        CHECK(buf != nullptr);
+        if (!buf) continue;
+        const int w = static_cast<int>(buf->header.w);
+        const int h = static_cast<int>(buf->header.h);
+        CHECK(w > 4 && h > 4);
+        if (w <= 4 || h <= 4) continue;
+
+        const lv_color32_t top = lv_canvas_get_px(canvas, w / 2, 1);
+        const lv_color32_t bottom = lv_canvas_get_px(canvas, w / 2, h - 2);
+
+        /* The gradient must vary across the shape... */
+        CHECK(top.red != bottom.red);
+        /* ...and the shape far from the canvas origin must not clamp to the
+         * light end, which is what the bug did. */
+        CHECK(top.red > bottom.red);
+    }
+    ui_reset_app_screen();
+}
+
 int main() {
     setup_display();
     make_input();
@@ -480,6 +539,8 @@ int main() {
         { "showcase_window_rebuild_stress", test_showcase_window_rebuild_stress },
         { "lint_timer_survives_display_rebuild", test_lint_timer_survives_display_rebuild },
         { "app_screen_drawing_shapes", test_app_screen_drawing_shapes },
+        { "polygon_gradient_is_resolved_in_shape_space",
+          test_polygon_gradient_is_resolved_in_shape_space },
     };
     for (const auto& test : tests) {
         std::fprintf(stderr, "RUN %s\n", test.name);
