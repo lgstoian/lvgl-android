@@ -121,6 +121,7 @@ internal object LvglJson {
                 o.put("w", node.widthDp)
                 o.put("h", node.heightDp)
                 o.put("clip", node.clip)
+                o.put("clickable", node.clickable)
                 o.putRaw("children", childArray(node.children))
             }
             is LvglNode.Circle -> {
@@ -214,6 +215,16 @@ internal object LvglJson {
                 p.put("cx", paint.cx)
                 p.put("cy", paint.cy)
                 p.put("r", paint.radius)
+            }
+            is LvglPaint.Conical -> {
+                p.put("k", "conical")
+                p.put("a", paint.from)
+                p.put("b", paint.to)
+                p.put("cx", paint.cx)
+                p.put("cy", paint.cy)
+                p.put("n", paint.cycles)
+                p.put("oa", paint.fromOpa)
+                p.put("ob", paint.toOpa)
             }
         }
         o.putRaw("fill", p.toString())

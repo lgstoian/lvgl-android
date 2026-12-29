@@ -199,6 +199,9 @@ sealed class LvglNode {
      * @property heightDp canvas height in dp.
      * @property children the shapes, drawn in order (later shapes on top).
      * @property clip whether children outside the canvas are clipped.
+     * @property clickable whether a tap anywhere on the canvas fires the
+     *   canvas's click handler. Shapes are decorative, so without this a
+     *   drawing cannot be tapped at all.
      *
      * @breadcrumb BC-039
      */
@@ -208,6 +211,8 @@ sealed class LvglNode {
         val heightDp: Int,
         val children: List<LvglNode>,
         val clip: Boolean = false,
+        val clickable: Boolean = false,
+        val onClick: (() -> Unit)? = null,
     ) : LvglNode()
 
     /**
@@ -444,6 +449,31 @@ sealed class LvglPaint {
         val cx: Float,
         val cy: Float,
         val radius: Float,
+    ) : LvglPaint()
+
+    /**
+     * A repeating conical gradient: a sunburst.
+     *
+     * [cycles] light/dark pairs are spread around the circle, which is what
+     * gives a sunray dial its brushed look. Opacity is per end, so a sunburst
+     * can be laid over another fill as light rays rather than as a solid disc.
+     *
+     * @property from colour at the start of each cycle, `0xRRGGBB`.
+     * @property to colour at the middle of each cycle, `0xRRGGBB`.
+     * @property cx centre X in canvas dp.
+     * @property cy centre Y in canvas dp.
+     * @property cycles how many light/dark pairs fit around the circle.
+     * @property fromOpa opacity of [from], 0..255.
+     * @property toOpa opacity of [to], 0..255.
+     */
+    data class Conical(
+        val from: Int,
+        val to: Int,
+        val cx: Float,
+        val cy: Float,
+        val cycles: Int = 32,
+        val fromOpa: Int = 255,
+        val toOpa: Int = 0,
     ) : LvglPaint()
 }
 

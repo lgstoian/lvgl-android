@@ -57,6 +57,7 @@ object GuardRules {
         "wired-scroll-throw",
         "camera-aspect-active-array",
         "wired-camera-aspect-listener",
+        "jni-method-names-kept",
     )
 
     data class Violation(
@@ -1070,4 +1071,116 @@ object GuardRules {
     /* UI object creation in the port; lv_display_create/lv_indev_create are the
      * engine's own objects and are allowed there. */
     private val PORT_UI = Regex("""lv_(?!display_create|indev_create)\w+_create\s*\(""")
+
+    /* ---- JNI method names resolved by name must be kept -------------------- */
+
+    /**
+     * Detect a method the native side resolves with `GetMethodID` whose
+     * declaring interface, or whose implementing class, is not kept by
+     * consumer-rules.pro.
+     *
+     * R8 renames methods. An unkept interface makes the lookup return null and
+     * the callback silently never fires: the debug build works and the release
+     * build loses node callbacks, launcher selection or the frame callback.
+     * Keeping the interface alone is not enough either — R8 renames a lambda's
+     * implementation method when nothing in Java calls it, which is exactly the
+     * case for a callback that only native calls.
+     *
+     * @param portSource `lvgl_port.cpp`, where the lookups live.
+     * @param consumerRules `consumer-rules.pro`, the keep rules shipped to apps.
+     * @param kotlinSources every library `.kt` source, as path to text.
+     */
+    fun detectUnkeptJniMethodNames(
+        portSource: String,
+        consumerRules: String,
+        kotlinSources: List<Pair<String, String>>,
+    ): List<Violation> {
+        val jniNames = JNI_METHOD_NAME.findAll(portSource).map { it.groupValues[1] }.toSet()
+        if (jniNames.isEmpty()) {
+            /* Fail closed: a detector that found no lookups has checked nothing. */
+            return listOf(
+                Violation(
+                    file = PORT_FILE,
+                    line = 0,
+                    text = "",
+                    reason = "no GetMethodID found in $PORT_FILE; the detector checked nothing",
+                )
+            )
+        }
+
+        /* Simple names, because a nested interface is kept as `Outer$Inner`. */
+        val keptTypes = JNI_KEEP_RULE.findAll(consumerRules)
+            .map { simpleTypeName(it.groupValues[1]) }
+            .toSet()
+        val keptImplementorIfaces = JNI_KEEP_IMPLEMENTS.findAll(consumerRules)
+            .map { simpleTypeName(it.groupValues[1]) }
+            .toSet()
+
+        /* method name -> the interfaces that declare it. */
+        val declaring = mutableMapOf<String, MutableList<String>>()
+        kotlinSources.forEach { (_, text) ->
+            val pkg = PACKAGE_DECL.find(text)?.groupValues?.get(1) ?: return@forEach
+            INTERFACE_DECL.findAll(text).forEach { decl ->
+                val simple = decl.groupValues[1]
+                val body = interfaceBody(text, decl.range.last + 1) ?: return@forEach
+                METHOD_DECL.findAll(body).forEach { method ->
+                    declaring.getOrPut(method.groupValues[1]) { mutableListOf() }.add(simple)
+                }
+            }
+            /* `pkg` is only used to make the source's own package explicit; the
+             * comparison is by simple name, so it is not needed further. */
+            if (pkg.isEmpty()) return@forEach
+        }
+
+        val out = mutableListOf<Violation>()
+        jniNames.forEach { name ->
+            val owners = declaring[name] ?: return@forEach
+            /* Both are required. Keeping the interface preserves the type, but
+             * R8 still renames a lambda's implementation method when nothing in
+             * Java calls it, so the implementors must be kept too. */
+            val covered = owners.any { it in keptTypes && it in keptImplementorIfaces }
+            if (!covered) {
+                out.add(
+                    Violation(
+                        file = PORT_FILE,
+                        line = 0,
+                        text = name,
+                        reason = "native resolves \"$name\" by name, but consumer-rules.pro " +
+                            "does not keep both the interface declaring it and its " +
+                            "implementors; the release build silently loses the callback",
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private const val PORT_FILE = "lvgl_port.cpp"
+
+    private fun simpleTypeName(fqcn: String): String =
+        fqcn.substringAfterLast('.').substringAfterLast('$')
+
+    /** The text between the braces that follow [from], or null when unbalanced. */
+    private fun interfaceBody(text: String, from: Int): String? {
+        val open = text.indexOf('{', from)
+        if (open < 0) return null
+        var depth = 0
+        for (i in open until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return text.substring(open + 1, i)
+                }
+            }
+        }
+        return null
+    }
+
+    private val JNI_METHOD_NAME = Regex("""GetMethodID\s*\(\s*[\w>]+\s*,\s*"([^"]+)"""")
+    private val JNI_KEEP_RULE = Regex("""-keep\s+interface\s+([\w.$]+)""")
+    private val JNI_KEEP_IMPLEMENTS = Regex("""-keep\s+class\s+\*\s+implements\s+([\w.$]+)""")
+    private val PACKAGE_DECL = Regex("""^package\s+([\w.]+)""", RegexOption.MULTILINE)
+    private val INTERFACE_DECL = Regex("""(?:fun\s+)?interface\s+(\w+)""")
+    private val METHOD_DECL = Regex("""fun\s+(\w+)\s*\(""")
 }

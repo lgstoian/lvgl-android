@@ -1016,20 +1016,24 @@ public final class com/lvgl/android/ui/LvglNode$Button : com/lvgl/android/ui/Lvg
 }
 
 public final class com/lvgl/android/ui/LvglNode$Canvas : com/lvgl/android/ui/LvglNode {
-	public fun <init> (Ljava/lang/String;IILjava/util/List;Z)V
-	public synthetic fun <init> (Ljava/lang/String;IILjava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;IILjava/util/List;ZZLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;IILjava/util/List;ZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()I
 	public final fun component3 ()I
 	public final fun component4 ()Ljava/util/List;
 	public final fun component5 ()Z
-	public final fun copy (Ljava/lang/String;IILjava/util/List;Z)Lcom/lvgl/android/ui/LvglNode$Canvas;
-	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Canvas;Ljava/lang/String;IILjava/util/List;ZILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public final fun component6 ()Z
+	public final fun component7 ()Lkotlin/jvm/functions/Function0;
+	public final fun copy (Ljava/lang/String;IILjava/util/List;ZZLkotlin/jvm/functions/Function0;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglNode$Canvas;Ljava/lang/String;IILjava/util/List;ZZLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChildren ()Ljava/util/List;
+	public final fun getClickable ()Z
 	public final fun getClip ()Z
 	public final fun getHeightDp ()I
 	public fun getId ()Ljava/lang/String;
+	public final fun getOnClick ()Lkotlin/jvm/functions/Function0;
 	public final fun getWidthDp ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1378,6 +1382,30 @@ public final class com/lvgl/android/ui/LvglNode$Text : com/lvgl/android/ui/LvglN
 public abstract class com/lvgl/android/ui/LvglPaint {
 }
 
+public final class com/lvgl/android/ui/LvglPaint$Conical : com/lvgl/android/ui/LvglPaint {
+	public fun <init> (IIFFIII)V
+	public synthetic fun <init> (IIFFIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun copy (IIFFIII)Lcom/lvgl/android/ui/LvglPaint$Conical;
+	public static synthetic fun copy$default (Lcom/lvgl/android/ui/LvglPaint$Conical;IIFFIIIILjava/lang/Object;)Lcom/lvgl/android/ui/LvglPaint$Conical;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCx ()F
+	public final fun getCy ()F
+	public final fun getCycles ()I
+	public final fun getFrom ()I
+	public final fun getFromOpa ()I
+	public final fun getTo ()I
+	public final fun getToOpa ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/lvgl/android/ui/LvglPaint$Linear : com/lvgl/android/ui/LvglPaint {
 	public fun <init> (IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;)V
 	public synthetic fun <init> (IILjava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1522,8 +1550,8 @@ public final class com/lvgl/android/ui/LvglUiScope {
 	public static synthetic fun arc$default (Lcom/lvgl/android/ui/LvglUiScope;IILjava/lang/String;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Arc;
 	public final fun button (Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;)Lcom/lvgl/android/ui/LvglNode$Button;
 	public static synthetic fun button$default (Lcom/lvgl/android/ui/LvglUiScope;Ljava/lang/String;Lcom/lvgl/android/ui/LvglButtonStyle;ZZLjava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Button;
-	public final fun canvas (IIZLjava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Canvas;
-	public static synthetic fun canvas$default (Lcom/lvgl/android/ui/LvglUiScope;IIZLjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public final fun canvas (IIZLjava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Canvas;
+	public static synthetic fun canvas$default (Lcom/lvgl/android/ui/LvglUiScope;IIZLjava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Canvas;
 	public final fun checkbox (Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Checkbox;
 	public static synthetic fun checkbox$default (Lcom/lvgl/android/ui/LvglUiScope;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/lvgl/android/ui/LvglNode$Checkbox;
 	public final fun column (ZIILkotlin/jvm/functions/Function1;)Lcom/lvgl/android/ui/LvglNode$Column;

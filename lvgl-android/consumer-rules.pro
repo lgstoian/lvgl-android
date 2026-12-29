@@ -42,3 +42,23 @@
 -keep interface com.lvgl.android.engine.LvglEngine$ScreenNavigator { *; }
 -keep interface com.lvgl.android.theme.MaterialTheme$OnThemeChangedListener { *; }
 -keep interface com.lvgl.android.config.DisplayMetricsManager$OnDisplayMetricsChangedListener { *; }
+
+# Every interface whose method the native side resolves with GetMethodID must be
+# kept, and so must every class that implements it.
+#
+# Keeping the interface alone is NOT enough. R8 renames a lambda's
+# implementation method when nothing in Java calls it, which is exactly the case
+# for a callback that only native calls: the bridge lambda's onFrame was renamed
+# to "a", GetMethodID returned null, and the callback silently never fired. The
+# debug build worked and the release build lost node callbacks, launcher
+# selection and the frame callback. Guarded by JniMethodNameGuardTest.
+-keep interface com.lvgl.android.ui.LvglUiEventReceiver { *; }
+-keep interface com.lvgl.android.launcher.LauncherAppListener { *; }
+-keep interface com.lvgl.android.engine.LvglFrameCallback { *; }
+-keep class * implements com.lvgl.android.ui.LvglUiEventReceiver { <methods>; }
+-keep class * implements com.lvgl.android.launcher.LauncherAppListener { <methods>; }
+-keep class * implements com.lvgl.android.engine.LvglFrameCallback { <methods>; }
+# The navigator's implementor is an app activity, which is kept by name, but the
+# rule is stated uniformly so the guard can require it of every JNI-listened
+# interface.
+-keep class * implements com.lvgl.android.engine.LvglEngine$ScreenNavigator { <methods>; }

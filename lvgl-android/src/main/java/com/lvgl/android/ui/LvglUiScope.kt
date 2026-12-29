@@ -83,11 +83,17 @@ class LvglUiScope internal constructor() {
         heightDp: Int,
         clip: Boolean = false,
         id: String? = null,
+        onClick: (() -> Unit)? = null,
         content: CanvasScope.() -> Unit,
     ): LvglNode.Canvas {
         val scope = CanvasScope()
         scope.content()
-        return add(LvglNode.Canvas(id ?: "", widthDp, heightDp, scope.snapshot(), clip))
+        return add(
+            LvglNode.Canvas(
+                id ?: "", widthDp, heightDp, scope.snapshot(), clip,
+                onClick != null, onClick,
+            )
+        )
     }
 
     /** Single-line text. */

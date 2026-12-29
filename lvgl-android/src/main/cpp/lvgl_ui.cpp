@@ -358,7 +358,8 @@ static void apply_fill(lv_obj_t* obj, const JsonValue& fill, int origin_x, int o
     }
     /* Two stops is LVGL's default maximum and is all a dial needs: centre to
      * edge for the dial disc, facet to facet for a hand. */
-    const lv_color_t stops[2] = { a, to_lv_color(static_cast<int>(fill.get("b").asInt(0))) };
+    const lv_color_t b = to_lv_color(static_cast<int>(fill.get("b").asInt(0)));
+    const lv_color_t stops[2] = { a, b };
     const lv_opa_t opas[2] = { LV_OPA_COVER, LV_OPA_COVER };
     lv_grad_init_stops(grad, stops, opas, nullptr, 2);
     /* shape_obj() starts every shape fully transparent, so the gradient needs
@@ -370,6 +371,30 @@ static void apply_fill(lv_obj_t* obj, const JsonValue& fill, int origin_x, int o
         const int cy = shape_px(fill.get("cy").asFloat()) - origin_y;
         const int r  = shape_px(fill.get("r").asFloat());
         lv_grad_radial_init(grad, cx, cy, cx + r, cy, LV_GRAD_EXTEND_PAD);
+    } else if (kind == "conical") {
+        /* A sunburst: `cycles` light/dark pairs around the circle. The stops are
+         * spread so the wrap from the last back to the first is the same step as
+         * any other, which is what makes the pattern seamless. */
+        const int cx = shape_px(fill.get("cx").asFloat()) - origin_x;
+        const int cy = shape_px(fill.get("cy").asFloat()) - origin_y;
+        int cycles = static_cast<int>(fill.get("n").asInt(32));
+        if (cycles < 1) cycles = 1;
+        if (cycles * 2 > LV_GRADIENT_MAX_STOPS) cycles = LV_GRADIENT_MAX_STOPS / 2;
+        const int count = cycles * 2;
+        const lv_opa_t from_opa = static_cast<lv_opa_t>(fill.get("oa").asInt(255));
+        const lv_opa_t to_opa   = static_cast<lv_opa_t>(fill.get("ob").asInt(0));
+
+        std::vector<lv_color_t> colors(static_cast<size_t>(count));
+        std::vector<lv_opa_t> opas(static_cast<size_t>(count));
+        std::vector<uint8_t> fracs(static_cast<size_t>(count));
+        for (int i = 0; i < count; i++) {
+            const bool light = (i % 2) == 0;
+            colors[static_cast<size_t>(i)] = light ? a : b;
+            opas[static_cast<size_t>(i)] = light ? from_opa : to_opa;
+            fracs[static_cast<size_t>(i)] = static_cast<uint8_t>((i * 256 / count) & 0xFF);
+        }
+        lv_grad_init_stops(grad, colors.data(), opas.data(), fracs.data(), count);
+        lv_grad_conical_init(grad, cx, cy, 0, 360, LV_GRAD_EXTEND_PAD);
     } else {
         /* Without explicit endpoints the gradient runs left to right across the
          * shape, which is what a flat metallic fill wants. */
@@ -841,6 +866,13 @@ static lv_obj_t* build_canvas(const JsonValue& node, lv_obj_t* parent) {
     lv_obj_set_style_radius(c, 0, 0);
     lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
     ui_decorative(c);
+    /* A canvas is decorative by default, like every other container. A drawing
+     * that should be tappable opts in: shapes are decorative too, so a tap
+     * anywhere on the canvas reaches it. */
+    if (node.get("clickable").asBool()) {
+        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(c, ui_node_event, LV_EVENT_CLICKED, nullptr);
+    }
     if (node.get("clip").asBool()) {
         lv_obj_set_style_clip_corner(c, true, 0);
         lv_obj_set_style_radius(c, 0, 0);

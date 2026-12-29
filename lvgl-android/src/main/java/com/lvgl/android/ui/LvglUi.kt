@@ -257,6 +257,8 @@ object LvglUi {
                                 if (event is LvglUiEvent.Selected) onSelect(event.index)
                             }
                         }
+                    is LvglNode.Canvas ->
+                        node.onClick?.let { onClick -> { _: LvglUiEvent -> onClick() } }
                     else -> null
                 }
                 if (handler != null && node.id.isNotEmpty()) map[node.id] = handler
