@@ -63,10 +63,12 @@ wait_for_boot() {
 # process and tearing it down mid-script previously left `adb wait-for-device`
 # blocked for hours until the job hit its 6h limit. Just wait, with a bound, for
 # the runner's device to become ready; otherwise fail fast and let the workflow
-# be re-run.
+# be re-run. The bound is long because a TCG-emulated API 36 image can take ten
+# minutes to become usable after `sys.boot_completed=1`.
 wait_for_device_ready() {
+  rounds="${1:-40}"
   i=0
-  while [ "$i" -lt 24 ]; do
+  while [ "$i" -lt "$rounds" ]; do
     if device_ready; then
       return 0
     fi
@@ -95,6 +97,13 @@ device_ready() {
   # and has not rescanned /data yet.
   count="$(adb shell cmd package list packages 2>/dev/null | grep -c package:)"
   [ "${count:-0}" -gt 0 ] || return 1
+  # AGP reads this to pick the device. While the system server is coming up it
+  # answers empty and the run is skipped with "Unknown API Level" - the failure
+  # that made this job red on a perfectly healthy build.
+  sdk="$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+  case "$sdk" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
   # The shell channel itself must answer promptly, twice in a row. A device that
   # fails here is the one that later reports INSTRUMENTATION_ABORTED.
   adb shell true >/dev/null 2>&1 || return 1
@@ -162,8 +171,15 @@ run_checks() {
       -ScreenshotDir screenshots/dynamic-release
 }
 
-# The very first run starts right after the runner's boot wait; settle first so
-# the instrumented run does not race /data scanning on a TCG-emulated image.
+# The first run starts right after the runner's boot wait. A device that reports
+# `sys.boot_completed` can still be unusable for several minutes on a
+# TCG-emulated image, so wait for it properly and settle before the first
+# attempt - starting an instrumented run too early fails with "Unknown API
+# Level" / "Starting 0 tests" even though the build is fine.
+if ! wait_for_device_ready; then
+  echo "=== emulator did not become ready before the first attempt; aborting"
+  exit 1
+fi
 if [ "$SMOKE_ONLY" != "1" ]; then
   settle_device || true
 fi
@@ -189,6 +205,7 @@ while [ "$attempt" -le "$ATTEMPTS" ]; do
       echo "=== emulator did not become ready; aborting (re-run the workflow)"
       exit 1
     fi
+    echo "=== device recovered; starting attempt $((attempt + 1))"
   else
     echo "=== device is healthy; this is a real failure, not an emulator flake"
     exit 1
