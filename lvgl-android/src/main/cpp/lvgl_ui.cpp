@@ -144,10 +144,20 @@ void ui_release_draw_resources() {
 namespace {
 
 struct JsonParser {
+    /* The text must outlive the parser. Every caller passes either a named
+     * std::string (a screen's stored JSON) or a `const char*` literal; the
+     * `const char*` overload owns a copy, because binding a temporary
+     * std::string to `s` dangles the moment the constructor returns - ASAN
+     * reported it as a stack-use-after-scope read in skipWs() on every
+     * ui_update_node() call.
+     * @trap never bind a temporary here: the rvalue overload is deleted. */
+    std::string owned;
     const std::string& s;
     size_t i = 0;
 
     explicit JsonParser(const std::string& text) : s(text) {}
+    explicit JsonParser(const char* text) : owned(text ? text : ""), s(owned) {}
+    explicit JsonParser(std::string&&) = delete;
 
     void skipWs() {
         while (i < s.size()) {
@@ -1102,7 +1112,8 @@ bool ui_build_app_screen(int screen_id, int dpi) {
     lv_obj_t* screen = ui_begin_screen(dpi);
 
     /* A full-bleed screen has no status bar and no app bar: the content is the
-     * whole screen, centred on both axes. That is what a watch face, a game
+     * whole screen; fixed-size content (a canvas) is centred on both axes, while a
+   * text column fills the width within a small gutter. That is what a watch face, a game
      * board or a camera viewfinder needs, and the scaffold would inset it. */
     lv_obj_t* body = screen;
     if (spec.full_bleed) {
@@ -1118,6 +1129,22 @@ bool ui_build_app_screen(int screen_id, int dpi) {
         build_children(root, body);
     } else if (root.type == JsonValue::Object) {
         build_node(root, body);
+    }
+
+    if (spec.full_bleed) {
+        /* Full-bleed content has no chrome. Cap a root child at the screen
+         * width minus a gutter so a text block wraps at the screen edge
+         * instead of running past it (a 640x960@240dpi screen clipped the
+         * first glyph of "No chrome"). A drawing with an explicit size (a
+         * canvas) is under the cap and is centred as authored. */
+        const int gutter = ui_dpx(16, dpi);
+        const int max_w = LV_HOR_RES - gutter * 2;
+        if (max_w > 0) {
+            const uint32_t children = lv_obj_get_child_count(screen);
+            for (uint32_t i = 0; i < children; i++) {
+                lv_obj_set_style_max_width(lv_obj_get_child(screen, i), max_w, 0);
+            }
+        }
     }
     return true;
 }

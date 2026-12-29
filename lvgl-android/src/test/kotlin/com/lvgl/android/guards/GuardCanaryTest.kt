@@ -884,33 +884,63 @@ class GuardCanaryTest {
     }
 
     @Test
-    fun performanceSinkCallerDetectorCatchesMissingCaller() {
+    fun performanceSinkCallerDetectorCatchesUnwiredBridge() {
         val clean = """
-            class GameSampleActivity : LvglGameActivity() {
-                private val tick = Runnable {
-                    onGameLoop(16L)
+            class LvglEngine {
+                private val frameBridge = FrameBridge { deltaMs ->
                     LvglPerformanceMonitor.onFrameRendered()
+                    frameListener?.onFrame(deltaMs)
+                }
+                fun initialize() {
+                    nativeHandle = nativeCreate()
+                    nativeSetFrameCallback(nativeHandle, frameBridge)
                 }
             }
         """.trimIndent()
         assertTrue(
-            "Canary failed: a real onFrameRendered() caller must pass",
+            "Canary failed: an unconditionally registered bridge must pass",
             GuardRules.detectPerformanceSinkCaller(
-                featureMap(GuardRules.FEATURE_GAME_SAMPLE to clean)
+                featureMap(GuardRules.FEATURE_ENGINE to clean)
             ).isEmpty(),
         )
 
-        val broken = """
-            class GameSampleActivity : LvglGameActivity() {
-                private val tick = Runnable { onGameLoop(16L) }
+        val noCaller = """
+            class LvglEngine {
+                private val frameBridge = FrameBridge { deltaMs ->
+                    frameListener?.onFrame(deltaMs)
+                }
+                fun initialize() {
+                    nativeHandle = nativeCreate()
+                    nativeSetFrameCallback(nativeHandle, frameBridge)
+                }
             }
         """.trimIndent()
-        val hits = GuardRules.detectPerformanceSinkCaller(
-            featureMap(GuardRules.FEATURE_GAME_SAMPLE to broken)
+        val callerHits = GuardRules.detectPerformanceSinkCaller(
+            featureMap(GuardRules.FEATURE_ENGINE to noCaller)
         )
         assertTrue(
-            "Canary failed: a perf sink with no caller must be caught",
-            hits.any { "onFrameRendered()" in it.reason },
+            "Canary failed: a bridge that never feeds the monitor must be caught",
+            callerHits.any { "onFrameRendered()" in it.reason },
+        )
+
+        val conditional = """
+            class LvglEngine {
+                private val frameBridge = FrameBridge { deltaMs ->
+                    LvglPerformanceMonitor.onFrameRendered()
+                    frameListener?.onFrame(deltaMs)
+                }
+                fun initialize() {
+                    nativeHandle = nativeCreate()
+                    if (frameListener != null) nativeSetFrameCallback(nativeHandle, frameBridge)
+                }
+            }
+        """.trimIndent()
+        val guardedHits = GuardRules.detectPerformanceSinkCaller(
+            featureMap(GuardRules.FEATURE_ENGINE to conditional)
+        )
+        assertTrue(
+            "Canary failed: a bridge registered only when a callback exists must be caught",
+            guardedHits.any { "unconditionally" in it.reason },
         )
     }
 
@@ -1138,7 +1168,7 @@ class GuardCanaryTest {
         listOf(
             GuardRules.FEATURE_ACTIVITY to featureMap(),
             GuardRules.FEATURE_INPUT_PROCESSOR to featureMap(),
-            GuardRules.FEATURE_GAME_SAMPLE to featureMap(),
+            GuardRules.FEATURE_ENGINE to featureMap(),
             GuardRules.FEATURE_LAUNCHER to featureMap(),
             GuardRules.FEATURE_ACCESSIBILITY_HELPER to featureMap(),
             GuardRules.FEATURE_SCREEN_READER to helperOnly,
@@ -1181,8 +1211,18 @@ class GuardCanaryTest {
                     }
                 }
             """.trimIndent(),
-            GuardRules.FEATURE_GAME_SAMPLE to
-                "class GameSampleActivity { fun tick() { LvglPerformanceMonitor.onFrameRendered() } }",
+            GuardRules.FEATURE_ENGINE to """
+                class LvglEngine {
+                    private val frameBridge = FrameBridge { deltaMs ->
+                        LvglPerformanceMonitor.onFrameRendered()
+                        frameListener?.onFrame(deltaMs)
+                    }
+                    fun initialize() {
+                        nativeHandle = nativeCreate()
+                        nativeSetFrameCallback(nativeHandle, frameBridge)
+                    }
+                }
+            """.trimIndent(),
             GuardRules.FEATURE_LAUNCHER to """
                 abstract class LvglLauncherActivity {
                     override fun onStart() { registerReceiver(packageReceiver, packageFilter) }

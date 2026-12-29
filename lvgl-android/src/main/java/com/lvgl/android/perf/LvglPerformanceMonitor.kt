@@ -17,35 +17,45 @@ import java.util.concurrent.atomic.AtomicLong
  * current FPS and frame-time statistics, and exposes the same values through
  * [getFps], [getFrameCount] and [getStats].
  *
- * [onFrameRendered] is the public sink. The native frame bridge drives it: the
- * render thread calls [com.lvgl.android.engine.LvglEngine.setFrameCallback]'s
- * listener once per frame, and the engine's bridge calls this sink before the
- * app's own callback. Kotlin callers that never install a frame callback can
- * still drive the sink explicitly from their own loop.
+ * [onFrameRendered] is the public sink, and the engine drives it: the
+ * native frame bridge calls it on the render thread once per rendered frame,
+ * before the app's own [com.lvgl.android.engine.LvglEngine.setFrameCallback]
+ * listener runs. An app does not have to feed it. A host that renders LVGL
+ * without creating an engine display (for example a test harness) can still
+ * call the sink itself from its own loop.
  *
- * The state is intentionally not synchronised: call every method from the same
- * thread (normally the LVGL render thread). It is a debugging aid, not a
- * production profiling tool.
+ * Threading: [onFrameRendered] runs on the render thread and must stay cheap,
+ * so the hot path takes no lock. [start], [stop] and [resetStats] are meant to
+ * be called from the UI thread and publish their values through [running],
+ * which the hot path reads first: the write of `true` happens last, so the
+ * reset cannot race the first frame. [getStats] and [getFps] may be read from
+ * any thread. This is a debugging aid, not a production profiler.
  */
 object LvglPerformanceMonitor {
 
     private val frameCount = AtomicLong(0)
-    private var windowFrameCount = 0L
-    private var lastFpsTime = SystemClock.elapsedRealtime()
-    private var lastFps = 0
-    private var frameTimeSum = 0L
-    private var frameTimeCount = 0
-    private var minFrameTime = Long.MAX_VALUE
-    private var maxFrameTime = 0L
-    private var lastFrameTime = SystemClock.elapsedRealtimeNanos()
-    private var running = false
-    private var startTime = 0L
+
+    /* Written by start()/stop()/resetStats() and read/written by the render
+     * thread. Volatile so a read from the UI thread (getStats) sees the last
+     * published value; the hot path still takes no lock. */
+    @Volatile private var windowFrameCount = 0L
+    @Volatile private var lastFpsTime = SystemClock.elapsedRealtime()
+    @Volatile private var lastFps = 0
+    @Volatile private var frameTimeSum = 0L
+    @Volatile private var frameTimeCount = 0
+    @Volatile private var minFrameTime = Long.MAX_VALUE
+    @Volatile private var maxFrameTime = 0L
+    @Volatile private var lastFrameTime = SystemClock.elapsedRealtimeNanos()
+
+    /* Written last by start() and first by stop(): the volatile write/read is
+     * the barrier that publishes the reset fields to the render thread. */
+    @Volatile private var running = false
 
     /** Starts a new measurement window and resets the frame counter and statistics. */
+    @Synchronized
     fun start() {
-        running = true
-        startTime = SystemClock.elapsedRealtime()
-        lastFpsTime = startTime
+        val now = SystemClock.elapsedRealtime()
+        lastFpsTime = now
         lastFrameTime = SystemClock.elapsedRealtimeNanos()
         frameCount.set(0)
         windowFrameCount = 0L
@@ -54,10 +64,12 @@ object LvglPerformanceMonitor {
         frameTimeCount = 0
         minFrameTime = Long.MAX_VALUE
         maxFrameTime = 0L
+        running = true
         Log.i(TAG, "Performance monitor started")
     }
 
     /** Stops the monitor and logs the total frame count. */
+    @Synchronized
     fun stop() {
         running = false
         Log.i(TAG, "Performance monitor stopped. Total frames: ${frameCount.get()}")
@@ -122,6 +134,7 @@ object LvglPerformanceMonitor {
      *
      * The cumulative [getFrameCount] and the running flag are left untouched.
      */
+    @Synchronized
     fun resetStats() {
         frameTimeSum = 0
         frameTimeCount = 0

@@ -1,6 +1,6 @@
 # Google Play readiness checklist
 
-Maps the project to Google Play's published requirements for v1.4.0. The
+Maps the project to Google Play's published requirements for v1.4.1. The
 machine-checkable items are enforced by `PlayComplianceGuardTest`. **The gates
 check project-side artifacts only: Play Console forms, the store listing and
 the privacy-policy URL remain a manual user step.**

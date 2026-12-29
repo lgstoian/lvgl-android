@@ -38,6 +38,7 @@ class MainActivity : LvglActivity() {
                 1001 -> LicensesActivity::class.java
                 1002 -> HybridSampleActivity::class.java
                 1003 -> DrawingSampleActivity::class.java
+                1004 -> FullBleedSampleActivity::class.java
                 else -> null
             }
         }
@@ -52,6 +53,11 @@ class MainActivity : LvglActivity() {
          * launches them with an internal explicit Intent instead, which keeps
          * the real per-activity lifecycle under test. Screen ids reuse the
          * existing resolver, so there is only one screen-to-activity mapping. */
+        /* Measurement run: `--ez PERF true` starts the monitor for the dashboard
+         * and is forwarded to the delegated activity, which starts it again
+         * around its own screen. */
+        SamplePerf.maybeStart(this)
+
         val smokeScreen = intent.getIntExtra(EXTRA_SMOKE_SCREEN, 0)
         if (smokeScreen != 0) {
             val target = LvglActivity.screenResolver?.invoke(smokeScreen)
@@ -61,7 +67,12 @@ class MainActivity : LvglActivity() {
                  * Back from the child leaves the child's screen on the shared
                  * display. The harness still starts the real target activity. */
                 setLvglScreen(DASHBOARD_SCREEN)
-                startActivity(Intent(this, target))
+                startActivity(
+                    Intent(this, target).putExtra(
+                        SamplePerf.EXTRA_PERF,
+                        SamplePerf.isRequested(this),
+                    )
+                )
                 return
             }
         }

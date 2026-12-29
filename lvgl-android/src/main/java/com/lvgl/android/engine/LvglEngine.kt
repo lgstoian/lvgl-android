@@ -94,7 +94,10 @@ class LvglEngine private constructor() {
         registeredScreens.values.forEach {
             nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.fullBleed, it.json)
         }
-        if (frameListener != null) nativeSetFrameCallback(nativeHandle, frameBridge)
+        /* Registered unconditionally, not only when an app installs a callback:
+         * the bridge is also what feeds LvglPerformanceMonitor, so the monitor
+         * must tick even for an app that never touches setFrameCallback(). */
+        nativeSetFrameCallback(nativeHandle, frameBridge)
     }
 
     /**
@@ -308,7 +311,8 @@ class LvglEngine private constructor() {
      * rendered by the native UI kit; see `com.lvgl.android.ui.LvglUi`.
      *
      * @param fullBleed when true the screen has no status bar and no app bar:
-     *   the content is the whole screen, centred on both axes. Use it for a
+     *   the content is the whole screen: fixed-size content (a canvas) is centred,
+   *   a text column fills the width within a 16 dp gutter. Use it for a
      *   watch face, a game board or a viewfinder.
      */
     @Synchronized
@@ -377,14 +381,13 @@ class LvglEngine private constructor() {
      * }
      * ```
      *
-     * Install it once, outside the callback: re-registering every frame would
-     * churn a JNI global reference per frame.
+     * The native bridge is registered once, when the engine is created, so
+     * clearing the callback does not unregister it: it is also what drives
+     * [LvglPerformanceMonitor], and that must keep working for an app that
+     * never installs a callback.
      */
     fun setFrameCallback(callback: LvglFrameCallback?) {
         frameListener = callback
-        if (nativeHandle != 0L) {
-            nativeSetFrameCallback(nativeHandle, if (callback != null) frameBridge else null)
-        }
     }
 
     /**

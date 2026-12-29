@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.4.0**. It documents only what exists in
+**v1.4.1**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -67,9 +67,10 @@ snapshot to the native engine (and calls the `nativeSetMotionConfig` JNI
 setter). Access it via `LvglEngine.instance`.
 
 `registerScreen(id, title, showBack, fullBleed, json)` takes a `fullBleed` flag:
-when true the screen has no status bar and no app bar, and its content is
-centred on both axes. That is what a watch face, a game board or a viewfinder
-needs, and the scaffold would inset it.
+when true the screen has no status bar and no app bar. Fixed-size content (a
+canvas) is centred on both axes, and a text column fills the width within a
+16 dp gutter so it cannot run past the screen edge. That is what a watch face,
+a game board or a viewfinder needs, and the scaffold would inset it.
 
 `setFrameCallback(callback)` installs a per-frame callback (see
 [LvglFrameCallback](#lvglframecallback)); passing `null` clears it.
@@ -153,7 +154,8 @@ state, visibility, a drawing shape's transform (`rotationDeg`, `pivotX`,
 `pivotY`, `scale`) or a label's `color` from any thread.
 
 `registerScreen` also takes `fullBleed` (default false): a full-bleed screen has
-no status bar and no app bar, and its content is centred on both axes.
+no status bar and no app bar. Fixed-size content (a canvas) is centred on both
+axes; a text column fills the width within a 16 dp gutter.
 
 [LvglUi.screenJson] returns a registered screen's JSON wire format, which is
 what the host-side renderer (`native-tests/lvgl_render`) consumes. It lets an app
@@ -197,6 +199,11 @@ canvas(widthDp = 340, heightDp = 340, id = "face") {
 // Driven per frame from the app, without rebuilding the screen:
 LvglUi.updateNode(1000, "sec", rotationDeg = seconds * 6f)
 ```
+
+A canvas is input-transparent by default, like every other container: pass
+`onClick` to make the whole canvas tappable, and the click arrives as
+`LvglUiEvent.Click(nodeId)` even though the individual shapes stay
+non-interactive.
 
 A rotated shape is rendered by LVGL into a layer sized to that shape, so its
 pivot must lie **inside its own bounds** or the rotated result is clipped.
@@ -673,10 +680,12 @@ are documented, but not a public ABI, in [accessibility.md](accessibility.md).
 
 Object that tracks FPS and frame times: `start()`, `stop()`,
 `onFrameRendered()`, `getFps()`, `getFrameCount()`, `getStats()` and
-`resetStats()`. Call `onFrameRendered()` once per rendered frame, from a single
-thread. There is no native frame-callback JNI export yet, so the app must
-drive this sink (the game sample does); call all methods from the same thread.
-It is a debugging aid, not a production profiler. See
+`resetStats()`. The engine drives the sink: its native frame bridge calls
+`onFrameRendered()` on the render thread once per rendered frame, before the
+app's `setFrameCallback()` listener, so an app only calls `start()` and
+`stop()`. Do not call the sink from a second loop — a UI-thread timer counts
+ticks, not frames. All methods must be called from one thread (the render
+thread). It is a debugging aid, not a production profiler. See
 [performance.md](performance.md) for the measurement command and caveats.
 
 ```kotlin

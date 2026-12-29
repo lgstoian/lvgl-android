@@ -53,10 +53,14 @@ This project is a **general Android framework** built on LVGL (Light and Versati
   `LvglNodeAccessibilityProvider`. Built-in screens, exact geometry, native
   scroll/IME semantics are out of scope; use a native view fallback. See
   [docs/accessibility.md](docs/accessibility.md).
-- `LvglPerformanceMonitor` has no automatic native frame callback yet: the app
-  must call `onFrameRendered()` itself. Never invent measured numbers in docs;
-  the results table in [docs/performance.md](docs/performance.md) stays a
-  placeholder until a hardware run.
+- `LvglPerformanceMonitor` is fed by the engine: `LvglEngine` registers its
+  native frame bridge unconditionally when the native handle is created, so
+  `onFrameRendered()` is called on the render thread once per rendered frame
+  even for an app that never installs a frame callback. Do not add a second
+  caller in a UI-thread loop - it measures `postDelayed` ticks, not frames, and
+  double-counts. The `wired-performance-caller` guard checks the engine bridge.
+  Never invent measured numbers in docs; the results table in
+  [docs/performance.md](docs/performance.md) records only measured runs.
 
 ## Environment Setup
 
@@ -180,6 +184,8 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 20. **Integration guards**: `IntegrationGuardTest` verifies that features are wired through their call paths (multiwindow, gestures, perf sink, launcher receiver, announcements, camera permission, UI events), with fail-closed canaries. [BC-037]
 21. **Camera interop**: `LvglCameraPreview.selectPreviewSize(cameraId, target)` picks the YUV size that best fits the real sensor/crop aspect and the sample letterboxes its native preview overlay; all camera ids (logical + physical) are enumerated for tap-to-cycle. Since v1.3.0 the effective aspect comes from `SENSOR_INFO_ACTIVE_ARRAY_SIZE` plus a `CaptureResult` callback and is published through `setDisplayAspectListener`.
 22. **ROM-derived motion**: `LvglMotionConfig` (`com.lvgl.android.motion`) polls `ViewConfiguration`, `Settings.Global` animation scales and framework durations with bounded reads, and `LvglActivity` installs it by default; the engine pushes values over JNI to native scroll throw and spring/transition durations. Apps override with `setOverride(config)` or opt out with `setEnabled(false)`. [BC-037]
+23. **Drawing shapes in the app-screen DSL**: `canvas` gives absolute dp coordinates and `Circle`/`Rect`/`Line`/`ArcShape`/`Polygon`/`Text` fill it. Polygons and arcs are rasterised in-process by a scanline rasteriser (4x4 supersampling) behind an `lv_canvas` instead of enabling `LV_USE_VECTOR_GRAPHIC`: ThorVG is ~840 KB of source compiled into every app, and a watch dial needs a handful of small filled shapes. The rasteriser's allocations are owned per screen and released when the screen is destroyed. [BC-039]
+24. **The frame callback is the render thread's tick**: `LvglEngine.setFrameCallback` hands the app the real frame delta in ms, on the thread that draws the next frame, so motion is frame-rate independent and phase-aligned. The same bridge drives `LvglPerformanceMonitor`, so the perf sink does not need an app-side loop. Callbacks must return promptly; switch to the UI thread before touching views. [BC-040]
 
 ## UI Development Rules (LVGL)
 
@@ -219,6 +225,15 @@ are listed under "Guard Test Protection" below. Each rule is backed by a
   palette. [BC-030]
 - Overlays (dialog, snackbar, FAB) must set `LV_OBJ_FLAG_FLOATING` so they ignore
   the parent's flex layout and are ignored by the layout lint. [BC-030]
+- A `canvas` is input-transparent like every other container: only `onClick`
+  makes the whole drawing tappable, and the individual shapes stay decorative.
+  [BC-039]
+- A rotated shape's pivot must lie inside the shape's own bounds; LVGL renders a
+  rotated object into a layer sized to that object, so a pivot outside it clips
+  the result. [BC-039]
+- Do not enable `LV_USE_VECTOR_GRAPHIC` to "fix" a missing or aliased shape:
+  ThorVG adds ~840 KB of source to every app, and polygons/arcs are rasterised
+  in-process instead. [BC-039]
 - App screens are declared in Kotlin with the `LvglUi` DSL (`LvglUi.registerScreen`)
   and shown with `setLvglScreen(id)`; the tree is rendered by the native UI kit,
   so it re-themes automatically. App screen ids start at 1000. [BC-033]

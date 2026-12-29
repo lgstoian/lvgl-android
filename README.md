@@ -19,7 +19,7 @@ A typical app keeps its normal Android architecture and uses this framework for 
 - You want one widget/animation codebase shared with other LVGL targets, or a compact native renderer for a game, launcher or dashboard.
 - You need a custom-drawn UI that would be awkward to express with platform widgets, while still using Android APIs for permissions, camera, system services and lifecycle.
 - You are migrating an existing C++/LVGL UI to Android and want to keep it while adopting native screens incrementally.
-- You want a small release artifact: the sample is ~1.3 MB per ABI after R8, resource shrinking, per-ABI splits and the static C++ STL.
+- You want a small release artifact: the sample is ~1.4 MB per ABI after R8, resource shrinking, per-ABI splits and the static C++ STL.
 
 **Do not use it when:**
 
@@ -46,6 +46,9 @@ A typical app keeps its normal Android architecture and uses this framework for 
 - Material Design 3 theme integration with dark/light mode and Material You dynamic color
 - Material 3 component kit (buttons, chips, FAB, cards, text field, bottom nav, dialog, snackbar, app bar) rendered natively on LVGL
 - Kotlin UI builder: declare app screens with the `LvglUi` DSL and let the native UI kit render them
+- Drawing shapes in the app-screen DSL: `canvas` with absolute dp coordinates and `circle`/`rect`/`line`/`arc`/`polygon`/`text`, solid/linear/radial/conical `LvglPaint` fills, and per-shape rotation, pivot and scale — enough for a dial or a gauge without pulling in LVGL's vector engine
+- Frame callback: `LvglEngine.setFrameCallback` hands the app the real frame delta (ms) on the render thread, so a sweeping hand or a needle is frame-rate independent
+- Full-bleed screens: `registerScreen(fullBleed = true)` drops the status bar and app bar and centres the content, for a watch face, a game board or a viewfinder
 - Dynamic DPI adaptation and screen rotation handling
 - Multiwindow and foldable device support
 - Input Method Service (keyboard) support
@@ -71,8 +74,8 @@ A typical app keeps its normal Android architecture and uses this framework for 
 - Google Play ready: target API 36, 64-bit, AAB, runtime permissions, privacy
   policy and in-app licence disclosure
 - Space-efficient releases: R8 full mode, resource shrinking, per-ABI splits and the
-  static C++ STL — 1.36 MB arm64-v8a, 1.39 MB x86_64, 2.13 MB universal APK,
-  4.26 MB AAB
+  static C++ STL — 1.39 MB arm64-v8a, 1.41 MB x86_64, 2.17 MB universal APK,
+  4.36 MB AAB
 
 Both v1.3.0 features are **default SDK behaviour**, not opt-in samples:
 `LvglActivity` installs `LvglMotionConfig` on create/configuration change, and
@@ -164,9 +167,11 @@ APK: `app/build/outputs/apk/debug/app-universal-debug.apk`
 ## Demos
 
 Screenshots captured on a physical Android 16 device (1080x2392, 480 dpi) from
-the current build. The hybrid interop, camera-preview and ROM-motion
-demonstrations are described in [docs/interop.md](docs/interop.md) and
-[docs/motion.md](docs/motion.md).
+the v1.4.1 release build; the same walk was repeated on a 640x960 @ 240 dpi
+Android 14 device, and the verdicts for both are in
+[screenshots/hardware/v141/QA.md](screenshots/hardware/v141/QA.md). The hybrid
+interop, camera-preview and ROM-motion demonstrations are described in
+[docs/interop.md](docs/interop.md) and [docs/motion.md](docs/motion.md).
 
 | Device dashboard | Widget showcase |
 | --- | --- |
@@ -183,6 +188,10 @@ demonstrations are described in [docs/interop.md](docs/interop.md) and
 | Game sample | Open source licenses |
 | --- | --- |
 | ![Game sample](screenshots/game_sample.png) | ![Open source licenses](screenshots/licenses.png) |
+
+| Drawing sample (full-bleed, frame-driven hand) | Full-bleed sample (no chrome) |
+| --- | --- |
+| ![Drawing sample](screenshots/drawing_sample.png) | ![Full-bleed sample](screenshots/fullbleed_sample.png) |
 
 ## Build a new app
 
@@ -228,10 +237,10 @@ pwsh tools/size-report.ps1
 
 | artefact | size |
 | --- | --- |
-| `app-arm64-v8a-release.apk` | 1.36 MB |
-| `app-x86_64-release.apk` | 1.39 MB |
-| `app-universal-release.apk` | 2.13 MB |
-| `app-release.aab` (Play artifact) | 4.26 MB |
+| `app-arm64-v8a-release.apk` | 1.39 MB |
+| `app-x86_64-release.apk` | 1.41 MB |
+| `app-universal-release.apk` | 2.17 MB |
+| `app-release.aab` (Play artifact) | 4.36 MB |
 
 The budget (4 MB per ABI, 6 MB universal) is enforced in CI. CI also runs a
 release-APK smoke test and `lintVitalRelease`.

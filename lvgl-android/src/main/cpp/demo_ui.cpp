@@ -1489,7 +1489,9 @@ static void fit_chip_line(lv_obj_t* label, int max_w, int max_dp, int line_budge
         if (h > line_budget) continue;
         chosen = kFontTable[i].font;
         line_h = h;
-        if (text_width(text, chosen) <= max_w) break;
+        /* Two pixels of slack: a line that measures exactly max_w touches the
+         * chip's rounded border on the far edge. */
+        if (text_width(text, chosen) <= max_w - 2) break;
     }
     if (!chosen) {
         chosen = kFontTable[0].font;
@@ -1526,11 +1528,40 @@ static void draw_map_chip(lv_obj_t* d, const ChipDef& c, int width_px, int heigh
      * phone, touching the border on a 1080x2392 one). @breadcrumb BC-027 */
     const int border = ui_dpx(1, g_dpi);
     const int gap = ui_dpx(3, g_dpi);
-    const int inner_w = bw - border * 2 > 0 ? bw - border * 2 : bw;
+    /* Leave a real inset: a line that exactly fills the content width touches
+     * the rounded border on both sides (the SoC value did on a 240 dpi chip). */
+    const int inset = ui_dpx(4, g_dpi);
+    const int inner_w = bw - border * 2 - inset * 2 > 0 ? bw - border * 2 - inset * 2 : bw;
     const int line_budget = (bh - gap * 2 - border * 2) / 2 > 0
                                 ? (bh - gap * 2 - border * 2) / 2
                                 : 1;
     const char* value = device_value(c.value);
+
+    /* Two lines need two line heights plus the gap and both borders. When the
+     * chip is shorter than that (a small surface: 640x960@240dpi), the second
+     * line used to be pushed under the bottom border and clipped to a sliver.
+     * Fall back to a single centred row so both facts stay legible. */
+    const int line_h_min = lv_font_get_line_height(kFontTable[0].font);
+    if (bh < 2 * line_h_min + gap + 2 * border) {
+        lv_obj_set_layout(box, LV_LAYOUT_FLEX);
+        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_left(box, border + ui_dpx(2, g_dpi), LV_PART_MAIN);
+        lv_obj_set_style_pad_right(box, border + ui_dpx(2, g_dpi), LV_PART_MAIN);
+
+        lv_obj_t* nm = ui_make_label(box, c.name, ui_tokens().f_caption,
+                                     g_pal.chip_text);
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+
+        lv_obj_t* sb = ui_make_label(box, value, ui_tokens().f_caption,
+                                     to_lv_color(c.bus));
+        lv_label_set_long_mode(sb, LV_LABEL_LONG_MODE_DOTS);
+        /* Only the value may be truncated, and only after the name. */
+        lv_obj_set_flex_grow(sb, 1);
+        lv_obj_set_width(sb, 0);
+        return;
+    }
 
     lv_obj_t* nm = ui_make_label(box, c.name, ui_tokens().f_body, g_pal.chip_text);
     fit_chip_line(nm, inner_w, ui_tokens().f_body, line_budget);
@@ -1915,10 +1946,11 @@ void build_home_screen(int /*dpi*/) {
         { LV_SYMBOL_GPS,      "Showcase",         SCREEN_SHOWCASE },
         { LV_SYMBOL_EDIT,     "App Demo",         1000 },
         { LV_SYMBOL_IMAGE,    "Drawing",          1003 },
+        { LV_SYMBOL_EYE_OPEN, "Full Bleed",       1004 },
     };
-    static int demo_ids[9];
-    for (int i = 0; i < 9; i++) demo_ids[i] = kDemos[i].id;
-    for (int i = 0; i < 9; i++) {
+    static int demo_ids[10];
+    for (int i = 0; i < 10; i++) demo_ids[i] = kDemos[i].id;
+    for (int i = 0; i < 10; i++) {
         lv_obj_t* row = lv_obj_create(demos);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, LV_SIZE_CONTENT);

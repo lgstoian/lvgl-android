@@ -174,6 +174,23 @@ if ($installedVersion -ne $artifactVersion) {
 # app and derails the screen sequence.
 Invoke-Native { & $adb shell pm grant com.lvgl.sample android.permission.CAMERA 2>&1 | Out-Null }
 
+# Some OEM devices silence the whole log buffer with `persist.log.tag=S`
+# (observed on a 640x960@240dpi phone). A per-tag property re-enables only the
+# tags this walk asserts on, and persists nothing, so the engine markers and the
+# layout lint are still real evidence there instead of failing a healthy build.
+foreach ($tag in @("LVGLPort", "LVGLShow", "LVGLLayout", "LvglEngine",
+                   "LvglActivity", "LvglPerfMon")) {
+    Invoke-Native { & $adb shell "setprop log.tag.$tag I" 2>&1 | Out-Null }
+}
+
+# The first immersive/full-screen launch on a device shows Android's
+# "Viewing full screen" tutorial sheet over the app (seen on the API 36
+# emulator), which swallows the showcase tap and hides the top of the screen.
+# Suppress it for the walk; it is a per-device setting, not a build change.
+Invoke-Native {
+    & $adb shell "settings put secure immersive_mode_confirmations confirmed" 2>&1 | Out-Null
+}
+
 $screenIds = @{
     "com.lvgl.sample/.WidgetShowcaseActivity" = 1
     "com.lvgl.sample/.LayoutShowcaseActivity" = 2
@@ -184,6 +201,7 @@ $screenIds = @{
     "com.lvgl.sample/.showcase.DemoShowcaseActivity" = 7
     "com.lvgl.sample/.AppDemoActivity" = 1000
     "com.lvgl.sample/.DrawingSampleActivity" = 1003
+    "com.lvgl.sample/.FullBleedSampleActivity" = 1004
 }
 
 function Start-Activity($component, $shotName = "") {
@@ -218,7 +236,8 @@ $allActivities = @(
     "com.lvgl.sample/.LauncherSampleActivity",
     "com.lvgl.sample/.showcase.DemoShowcaseActivity",
     "com.lvgl.sample/.AppDemoActivity",
-    "com.lvgl.sample/.DrawingSampleActivity"
+    "com.lvgl.sample/.DrawingSampleActivity",
+    "com.lvgl.sample/.FullBleedSampleActivity"
 )
 $activities = if ($SmokeOnly) { @("com.lvgl.sample/.showcase.DemoShowcaseActivity") } else { $allActivities }
 
@@ -238,11 +257,39 @@ Start-Activity "com.lvgl.sample/.MainActivity"
 foreach ($a in $activities) { Start-Activity $a }
 
 # --- Tap a showcase tile (slow press so LVGL's input read period sees it) ---
-Start-Activity "com.lvgl.sample/.showcase.DemoShowcaseActivity" "showcase-window"
-Invoke-Native { & $adb shell input swipe 290 520 290 520 300 2>&1 | Out-Null }
-Start-Sleep -Seconds 3
-Invoke-Native { & $adb shell screencap -p /sdcard/showcase-window.png 2>&1 | Out-Null }
-Invoke-Native { & $adb pull /sdcard/showcase-window.png (Join-Path $ScreenshotDir "showcase-window.png") 2>&1 | Out-Null }
+# The 2x2 grid is not at a fixed pixel or dp offset: the scaffold's bar and
+# caption heights differ between a 1080x2392@480dpi phone, a 640x960@240dpi phone
+# and the API 36 emulator, so a single hard-coded point missed the tile on two of
+# the three (and the "window open" evidence was a second grid shot). Probe the
+# height fractions the grid occupies and stop at the first press that changes the
+# screen; a missed tap becomes a warning instead of a green walk with no evidence.
+$sizeText = (Invoke-Native { & $adb shell wm size 2>&1 }) -join " "
+$screenW = 0; $screenH = 0
+if ($sizeText -match '(\d+)x(\d+)') { $screenW = [int]$Matches[1]; $screenH = [int]$Matches[2] }
+if ($screenW -le 0 -or $screenH -le 0) { $screenW = 1080; $screenH = 2392 }
+$tapX = [int]($screenW * 0.27)
+$gridShot = Join-Path $ScreenshotDir "showcase-grid.png"
+$windowShot = Join-Path $ScreenshotDir "showcase-window.png"
+$windowOpened = $false
+$tappedAt = ""
+foreach ($fraction in @(0.15, 0.22, 0.30, 0.38)) {
+    $tapY = [int]($screenH * $fraction)
+    $tappedAt = "($tapX,$tapY)"
+    Start-Activity "com.lvgl.sample/.showcase.DemoShowcaseActivity" "showcase-grid"
+    Invoke-Native { & $adb shell input swipe $tapX $tapY $tapX $tapY 300 2>&1 | Out-Null }
+    Start-Sleep -Seconds 3
+    Invoke-Native { & $adb shell screencap -p /sdcard/showcase-window.png 2>&1 | Out-Null }
+    Invoke-Native { & $adb pull /sdcard/showcase-window.png $windowShot 2>&1 | Out-Null }
+    if ((Test-Path $gridShot) -and (Test-Path $windowShot)) {
+        $gridHash = (Get-FileHash $gridShot -Algorithm SHA256).Hash
+        $windowHash = (Get-FileHash $windowShot -Algorithm SHA256).Hash
+        if ($gridHash -ne $windowHash) { $windowOpened = $true; break }
+    }
+}
+if (-not $windowOpened) {
+    Write-Host "==> WARNING: no showcase tile responded at $tappedAt; the window" +
+        " capture is still the tile grid"
+}
 
 # --- Assertions ---
 $logFile = Join-Path $ScreenshotDir "logcat.txt"

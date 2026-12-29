@@ -84,7 +84,7 @@ positive) and a wiring canary proving the detector is actually invoked. See
 
 - `wired-multiwindow-pip` — `LvglActivity` forwards multiwindow/PiP callbacks to `MultiWindowManager`.
 - `wired-gesture-results` — `LvglInputProcessor` returns the recognizer's direct result instead of swallowing taps.
-- `wired-performance-caller` — a real caller invokes `LvglPerformanceMonitor.onFrameRendered()`.
+- `wired-performance-caller` - the engine's frame bridge calls `LvglPerformanceMonitor.onFrameRendered()` once per frame and registers itself unconditionally, so an app that never installs a frame callback is still measured.
 - `wired-launcher-receiver` — `LvglLauncherActivity` registers the package receiver and dispatches callbacks.
 - `wired-accessibility-announcements` — the helper delegates to `LvglScreenReader`, which posts a real accessibility event.
 - `wired-camera-permission` — the camera sample checks the grant before opening the device.

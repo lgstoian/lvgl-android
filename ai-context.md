@@ -281,6 +281,48 @@ git checkout vX.Y.Z
 cd .. && git add lvgl && git commit -m "Update LVGL to vX.Y.Z"
 ```
 
+## Release, CI and Native Traps (v1.4.1)
+
+### `dispatch_frame` Must Live Inside `namespace lvgl_android`
+
+**Problem**: The release link failed with `undefined symbol: lvgl_android::dispatch_frame(float)` while the debug build linked fine.
+
+**Root cause**: the forward declaration at the top of `lvgl_port.cpp` is inside `namespace lvgl_android`, but the definition sat at global scope after the `extern "C"` block. Debug links went through a different symbol table path and hid it.
+
+**Resolution**: define the function inside `namespace lvgl_android` (next to `ui_emit_event`), matching the declaration. A release-only link failure is always a namespace/visibility mismatch, never a CMake glob problem.
+
+### R8 Renames a Method That Only Native Calls
+
+**Problem**: The frame callback worked in debug but never ticked in a release build; `GetMethodID` returned null.
+
+**Root cause**: the bridge was a Kotlin lambda. R8 renamed its implementation method (`onFrame` -> `a`) because nothing in Java called it. Keeping the *interface* in `consumer-rules.pro` is not enough - the implementing method also has to be kept.
+
+**Resolution**: use a named class (`LvglEngine.FrameBridge`) and keep the implements rule as well. `JniMethodNameGuardTest` fails when a `GetMethodID` name is not covered by both an interface keep rule and an implements rule, so this cannot regress silently.
+
+### A `const char*` JSON String Must Not Be Bound to a `const std::string&`
+
+**Problem**: AddressSanitizer reported `stack-use-after-scope` in `skipWs()` on every `ui_update_node()` call - including in the shipping release build, where it read stale stack.
+
+**Root cause**: `JsonParser` stored `const std::string& s`, and `ui_update_node` passed a `const char*`; the compiler materialised a temporary `std::string` for the constructor call, and it died at the end of that full expression.
+
+**Resolution**: `JsonParser` has a `const char*` overload that owns a copy, and the rvalue overload is `= delete` so a temporary can never be bound again. Rule: any parser/builder that stores a string reference must have an owning overload for C strings.
+
+### A Device Can Silence Every App Log (`persist.log.tag=S`)
+
+**Problem**: `logcat` returns nothing for the app on a 640x960@240dpi phone: the harness reported "LVGL did not initialise" and the performance monitor produced an empty log, while the app was running and rendering correctly.
+
+**Root cause**: the device ships `persist.log.tag=S`, which suppresses log output at the source. `logcat -b all` still shows old `events`, so the buffer looks alive but empty.
+
+**Resolution**: per-tag properties override it and persist nothing: `adb shell setprop log.tag.LvglPerfMon I` (same for `LVGLLayout`, `LVGLPort`, `LVGLShow`). `tools/dynamic-test.ps1` and the measurement recipe set the tags they assert on; without that, a healthy build looks broken and an empty performance log looks like a measurement of zero.
+
+### Emulator `INSTRUMENTATION_ABORTED: System has crashed` Is a Device Fault
+
+**Problem**: `connectedDebugAndroidTest` reported "Starting 0 tests" and aborted; waiting for `sys.boot_completed` did not recover it, four attempts in a row failed.
+
+**Root cause**: on the no-KVM software-emulated API 36 image the system server can wedge *after* `boot_completed=1` and after `cmd package` still answers. Waiting does not fix a wedged system server.
+
+**Resolution**: `tools/ci-dynamic.sh` treats `INSTRUMENTATION_ABORTED`, `System has crashed`, `Starting 0 tests` and `ShellCommandUnresponsiveException` as unhealthy-device markers, strengthens `device_ready()` (bootanim stopped, packages present, two responsive shell round trips) and recovers with a bounded `adb reboot` plus a settle window instead of only waiting. Never retry a failure on a healthy device: a real app failure must stay red.
+
 ## Emulator Commands Quick Reference
 
 ### Start Emulator

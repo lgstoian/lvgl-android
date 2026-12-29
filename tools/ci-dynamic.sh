@@ -76,18 +76,62 @@ wait_for_device_ready() {
   return 1
 }
 
-# adb can report "device" while Android's package service is still unavailable
-# (a software-emulated API 36 image can take a long time after boot_completed).
-# Such a device is NOT healthy for instrumented tests.
+# adb can report "device" while the system is still unusable: a software-emulated
+# API 36 image reports boot_completed long before the package manager, the
+# activity manager and the instrumentation bridge can serve a run. A device that
+# answers a getprop but times out on a shell round trip is not healthy either.
 device_ready() {
   state="$(adb devices | awk '/emulator-/ {print $2; exit}')"
   [ "$state" = "device" ] || return 1
-  adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1 || return 1
+  boot="$(adb shell getprop sys.boot_completed 2>/dev/null)"
+  echo "$boot" | grep -q 1 || return 1
+  bootanim="$(adb shell getprop init.svc.bootanim 2>/dev/null)"
+  echo "$bootanim" | grep -q "stopped" || return 1
   for service in package activity; do
     probe="$(adb shell cmd "$service" 2>&1)"
     echo "$probe" | grep -q "Can't find service" && return 1
   done
+  # A live package service with zero packages means the system server restarted
+  # and has not rescanned /data yet.
+  count="$(adb shell cmd package list packages 2>/dev/null | grep -c package:)"
+  [ "${count:-0}" -gt 0 ] || return 1
+  # The shell channel itself must answer promptly, twice in a row. A device that
+  # fails here is the one that later reports INSTRUMENTATION_ABORTED.
+  adb shell true >/dev/null 2>&1 || return 1
+  adb shell true >/dev/null 2>&1 || return 1
   return 0
+}
+
+# Give a just-booted (or just-rebooted) software-emulated device time to finish
+# dexopt and settle before an instrumented run. Starting a test run against a
+# device that is still scanning /data is how you get a wedged system server.
+settle_device() {
+  sleep 45
+  # Launch a system activity (not our app: it is not installed yet in the CI
+  # job) so the package and activity managers actually serve a start, then go
+  # home. This is the cheapest way to force /data scanning and dexopt to finish.
+  adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1 || true
+  sleep 10
+  adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+  sleep 5
+}
+
+# Recovery that does not kill the emulator process: android-emulator-runner owns
+# it, and tearing it down here previously left `adb wait-for-device` blocked for
+# hours. A graceful reboot clears a wedged system server in a bounded way.
+recover_device() {
+  echo "=== rebooting the unhealthy device (bounded)"
+  adb reboot >/dev/null 2>&1 || true
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+      break
+    fi
+    i=$((i + 1))
+    sleep 10
+  done
+  wait_for_device_ready || return 1
+  settle_device
 }
 
 # Markers that only appear when the emulator/adb channel itself is broken, not
@@ -100,7 +144,7 @@ device_ready() {
 # not an app defect, so it must be retried rather than reported as a real
 # failure - otherwise a healthy app fails the gate on a fragile emulator.
 unhealthy_log() {
-  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon|DeadSystemException|system_server is dead|system_server_crash|Exit zygote because system server|system server \(pid [0-9]+\) has terminated" "$1"
+  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon|DeadSystemException|system_server is dead|system_server_crash|Exit zygote because system server|system server \(pid [0-9]+\) has terminated|INSTRUMENTATION_ABORTED|System has crashed|Starting 0 tests|ShellCommandUnresponsiveException|cannot connect to daemon|daemon still not running|adb server is out of date" "$1"
 }
 
 run_checks() {
@@ -118,6 +162,12 @@ run_checks() {
       -ScreenshotDir screenshots/dynamic-release
 }
 
+# The very first run starts right after the runner's boot wait; settle first so
+# the instrumented run does not race /data scanning on a TCG-emulated image.
+if [ "$SMOKE_ONLY" != "1" ]; then
+  settle_device || true
+fi
+
 attempt=1
 while [ "$attempt" -le "$ATTEMPTS" ]; do
   echo "=== dynamic attempt $attempt/$ATTEMPTS (SMOKE_ONLY=$SMOKE_ONLY) ==="
@@ -134,8 +184,8 @@ while [ "$attempt" -le "$ATTEMPTS" ]; do
 
   echo "=== attempt $attempt failed"
   if unhealthy_log "$attempt_log" || ! device_ready; then
-    echo "=== emulator/adb channel is unhealthy; waiting up to 3 minutes for recovery"
-    if ! wait_for_device_ready; then
+    echo "=== emulator/adb channel is unhealthy; recovering the device"
+    if ! recover_device; then
       echo "=== emulator did not become ready; aborting (re-run the workflow)"
       exit 1
     fi

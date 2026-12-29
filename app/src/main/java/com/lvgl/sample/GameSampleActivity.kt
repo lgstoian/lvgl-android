@@ -17,8 +17,13 @@ import com.lvgl.android.perf.LvglPerformanceMonitor
  * The screen itself (target, score, hit testing) is rendered and updated by the
  * native UI kit in `demo_ui.cpp`; this activity supplies the vsync-aware frame
  * loop that a real game would use for its own simulation. The loop interval is
- * derived from [targetFps], and each tick is reported to the public
- * [LvglPerformanceMonitor.onFrameRendered] sink.
+ * derived from [targetFps].
+ *
+ * The loop does **not** feed [LvglPerformanceMonitor]: the engine's native frame
+ * bridge already does that on the render thread, once per rendered frame.
+ * Calling the sink from this UI-thread loop as well would count
+ * `postDelayed` ticks instead of frames, and would double-count on any screen
+ * that also installs a frame callback.
  */
 class GameSampleActivity : LvglGameActivity() {
 
@@ -27,7 +32,6 @@ class GameSampleActivity : LvglGameActivity() {
     private val tick = object : Runnable {
         override fun run() {
             onGameLoop(frameIntervalMs())
-            LvglPerformanceMonitor.onFrameRendered()
             handler.postDelayed(this, frameIntervalMs())
         }
     }

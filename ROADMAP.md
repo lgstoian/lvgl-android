@@ -1,7 +1,7 @@
 # LVGL Android Framework - Development Roadmap
 
 > Revised: 2026-12-29
-> Current release: v1.4.0 (versionCode 8)
+> Current release: v1.4.1 (versionCode 9)
 > Next milestone: v1.5.0 - image pipeline, per-screen lint opt-out, group nodes
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
@@ -66,7 +66,8 @@ Known weaknesses (from the December 2026 full audit):
   code; most of the audit's findings are fixed, the verification is not.
 - Tests concentrate on guards; several public classes still have no
   behavioural test.
-- The performance table is still empty pending a hardware run.
+- Performance is now measured (two physical devices in v1.4.1), but the custom
+  render thread is still not vsync phase-locked; only the numbers are.
 
 ## How work is chosen
 
@@ -220,7 +221,6 @@ the next agent finds them; they are not silently dropped.
 | T-04 | The template is not Play-ready: no backup rules, no `localeConfig`, no licences screen, no release signing/minify, no privacy policy, no compliance guard. | `template/` |
 | T-05 | `PlayComplianceGuardTest` hardcodes the permission set to `CAMERA`; an app needing `INTERNET` cannot reuse the gate. | `GuardRules.kt` |
 | T-06 | The template does not enable core-library desugaring, so `java.time` is unavailable below API 26. | `template/app/build.gradle.kts` |
-| T-07 | No per-screen layout-lint opt-out exposed to Kotlin. | `demo_ui.cpp`, `LvglUi` |
 | T-09 | `lv_scale` is compiled but not exposed in the DSL. | `lvgl_ui.cpp` |
 | T-11 | No per-screen accessible summary, so TalkBack cannot announce a clock's time. | `LvglNodeAccessibilityProvider` |
 | T-12 | No group node, so a hand with a lume insert needs two node ids rotated together. | `LvglNode`, `lvgl_ui.cpp` |
@@ -240,14 +240,22 @@ T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`) is done.
 - Multiple simultaneous live displays.
 - Automating Play Console forms or the store listing.
 
-## Success metrics for v1.4.0
+## Success metrics
 
-- Zero known crash, use-after-free or data-race findings in shipped code.
+Achieved in v1.4.0:
+
 - A release artifact proven release-signed by a gate.
-- Docs version/path consistency enforced by a guard test.
-- The performance table filled from a physical-device run.
 - `apiCheck` green with a documented public surface.
 - Every guard detector has broken, clean and wiring canaries.
+- Zero known crash, use-after-free or data-race findings in shipped code
+  (the ASan and data-race findings found in v1.4.1's pass are fixed, below).
+
+Carried into v1.4.1 and closed there:
+
+- The performance table filled from a physical-device run.
+- Every `.md` in the repo agrees with the code, not with the previous release.
+- A pixel pass on a high-density and a low-density physical device, not only the
+  emulator.
 
 ## Progress tracking
 
@@ -258,7 +266,7 @@ T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`) is done.
 | 29. Release integrity | Complete | v1.3.1 release verified it |
 | 30. Documentation truth | Complete | Consistency guard pending |
 | 31. Test depth | In progress | See remaining list |
-| 32. Frame pacing and performance | Not started | Needs hardware run |
+| 32. Frame pacing and performance | In progress | Frame callback + monitor bridge landed; measured table in v1.4.1 |
 | 33. Public API contracts | In progress | Remaining polish |
 | 34. Accessibility completion | Not started | |
 | 35. Interop and developer experience | In progress | |

@@ -37,8 +37,14 @@ screenshots/hardware/*
 !screenshots/hardware/FINDINGS.md
 !screenshots/hardware/final2/
 !screenshots/hardware/v130/
+!screenshots/hardware/v141/
+screenshots/devtest/
 !screenshots/.gitkeep
 
 # Temporary
 *.tmp
 *.log
+
+
+# The v141 performance logs are evidence, not scratch (they must win over *.log).
+!screenshots/hardware/v141/perf/**/*.log

@@ -534,6 +534,7 @@ object GuardRules {
     const val FEATURE_ACTIVITY = "LvglActivity.kt"
     const val FEATURE_INPUT_PROCESSOR = "LvglInputProcessor.kt"
     const val FEATURE_GAME_SAMPLE = "GameSampleActivity.kt"
+    const val FEATURE_ENGINE = "LvglEngine.kt"
     const val FEATURE_LAUNCHER = "LvglLauncherActivity.kt"
     const val FEATURE_ACCESSIBILITY_HELPER = "LvglAccessibilityHelper.kt"
     const val FEATURE_SCREEN_READER = "LvglScreenReader.kt"
@@ -547,6 +548,7 @@ object GuardRules {
         FEATURE_ACTIVITY to "lvgl-android/src/main/java/com/lvgl/android/activity/LvglActivity.kt",
         FEATURE_INPUT_PROCESSOR to "lvgl-android/src/main/java/com/lvgl/android/input/LvglInputProcessor.kt",
         FEATURE_GAME_SAMPLE to "app/src/main/java/com/lvgl/sample/GameSampleActivity.kt",
+        FEATURE_ENGINE to "lvgl-android/src/main/java/com/lvgl/android/engine/LvglEngine.kt",
         FEATURE_LAUNCHER to "lvgl-android/src/main/java/com/lvgl/android/launcher/LvglLauncherActivity.kt",
         // The helper lives in this file; the logical key names the component.
         FEATURE_ACCESSIBILITY_HELPER to
@@ -627,19 +629,37 @@ object GuardRules {
         return out
     }
 
-    /** The performance sink is only useful when something calls it; the game
-     *  sample's frame loop is that caller. */
+    /** The performance sink is fed by the engine's native frame bridge, not by
+     *  an app loop: the bridge must call `onFrameRendered()` and it must be
+     *  registered unconditionally when the engine is created. Registering it
+     *  only when an app installs a frame callback silently stops every app that
+     *  never touches `setFrameCallback()` from being measured, and feeding the
+     *  sink from a UI-thread loop measures `postDelayed` ticks instead of
+     *  rendered frames. */
     fun detectPerformanceSinkCaller(sources: Map<String, String>): List<Violation> {
-        val src = featureCode(sources, FEATURE_GAME_SAMPLE) ?: return listOf(
-            missingFeatureSource(FEATURE_GAME_SAMPLE, "performance monitor caller")
+        val src = featureCode(sources, FEATURE_ENGINE) ?: return listOf(
+            missingFeatureSource(FEATURE_ENGINE, "performance monitor caller")
         )
-        if (PERFORMANCE_FRAME_CALL.containsMatchIn(src)) return emptyList()
-        return listOf(
-            violation(
-                FEATURE_GAME_SAMPLE,
-                "GameSampleActivity must call LvglPerformanceMonitor.onFrameRendered()"
+        val out = mutableListOf<Violation>()
+        if (!PERFORMANCE_FRAME_CALL.containsMatchIn(src)) {
+            out.add(
+                violation(
+                    FEATURE_ENGINE,
+                    "the frame bridge must call LvglPerformanceMonitor.onFrameRendered()"
+                )
             )
-        )
+        }
+        if (!PERFORMANCE_BRIDGE_REGISTERED.containsMatchIn(src)) {
+            out.add(
+                violation(
+                    FEATURE_ENGINE,
+                    "initialize() must register the frame bridge unconditionally " +
+                        "(nativeSetFrameCallback(nativeHandle, frameBridge), not behind " +
+                        "an if)"
+                )
+            )
+        }
+        return out
     }
 
     /** The launcher must register its package receiver on start, unregister it
@@ -1014,6 +1034,12 @@ object GuardRules {
         Regex("""val\s+(\w+)\s*=\s*recognizer\.handle\s*\(""")
     private val PERFORMANCE_FRAME_CALL =
         Regex("""LvglPerformanceMonitor\.onFrameRendered\s*\(\s*\)""")
+
+    /** The registration must be a bare statement. A registration guarded by
+     *  `if (frameListener != null)` registers for some apps and not others, and
+     *  the bridge is also the monitor's clock, so every app needs it. */
+    private val PERFORMANCE_BRIDGE_REGISTERED =
+        Regex("""(?m)^\s*nativeSetFrameCallback\s*\(\s*nativeHandle\s*,\s*frameBridge\s*\)\s*$""")
     private val LAUNCHER_REGISTER = Regex(
         """override\s+fun\s+onStart\s*\([^)]*\)[\s\S]{0,500}?registerReceiver\s*\(\s*packageReceiver"""
     )

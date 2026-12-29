@@ -43,8 +43,13 @@
 
     <!-- Drawing sample: the DSL's canvas + shapes + frame callback -->
     <string name="drawing_title">Drawing</string>
-    <string name="drawing_angle">%1$d°</string>
-    <string name="drawing_hint">A hand swept from the render-thread frame callback</string>
+    <string name="drawing_seconds">%1$02d</string>
+
+    <!-- Full-bleed sample: no status bar, no app bar -->
+    <string name="fullbleed_title">Full Bleed</string>
+    <string name="fullbleed_headline">No chrome</string>
+    <string name="fullbleed_body">No status bar, no app bar.</string>
+    <string name="fullbleed_note">For a watch face, a game board or a viewfinder.</string>
 
     <!-- Sample IME: the keyboard screen is declared with LvglUi -->
     <string name="ime_label">LVGL Sample Keyboard</string>

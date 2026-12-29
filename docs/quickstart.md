@@ -131,6 +131,64 @@ patches a node from any thread. Node callbacks run on the LVGL thread, and
 App screen ids start at `LvglUi.APP_SCREEN_BASE` (1000). See
 [public-api.md](public-api.md) for the full node reference.
 
+### Drawing shapes
+
+`canvas(widthDp, heightDp, clip, onClick)` switches a subtree to absolute dp
+coordinates instead of a layout: every shape is placed by its own `x`/`y`
+(centre for a circle), which is what a dial, gauge or custom board needs.
+
+```kotlin
+import com.lvgl.android.ui.LvglPaint
+import com.lvgl.android.ui.LvglTextAlign
+import com.lvgl.android.ui.LvglUi
+
+LvglUi.registerScreen(1004, title = "Dial", fullBleed = true) {
+    canvas(widthDp = 320, heightDp = 320, id = "dial") {
+        circle(160f, 160f, 150f,
+               fill = LvglPaint.Radial(0x2A3140, 0x12151C, 160f, 120f, 150f))
+        polygon(points = listOf(160f, 40f, 167f, 160f, 160f, 174f, 153f, 160f),
+                fill = LvglPaint.Linear(0xF2F4F8, 0x8A8A8A, 160f, 40f, 160f, 174f),
+                pivotX = 160f, pivotY = 160f, id = "hand")
+        text("0", 100f, 220f, sizeDp = 28, color = 0xE8E8E8,
+             align = LvglTextAlign.CENTER, widthDp = 120, id = "value")
+    }
+}
+```
+
+- Shapes: `circle`, `rect`, `line`, `arc`, `polygon`, `text`.
+- Fills: `LvglPaint.Solid`, `Linear`, `Radial` and `Conical` (a sunburst).
+  Colours are `0xRRGGBB`; gradient coordinates are in canvas dp.
+- `rotationDeg` (with `pivotX`/`pivotY`/`scale`) is applied at build time and
+  can be patched later, so a hand does not have to be rebuilt to move:
+  `LvglUi.updateNode(1004, "hand", rotationDeg = angle)`. A rotated shape's
+  pivot must lie inside the shape's own bounds or the result is clipped.
+- A canvas is input-transparent unless you pass `onClick`, which makes the whole
+  drawing tappable.
+
+### Frame callback
+
+`LvglEngine.setFrameCallback` delivers the real frame delta on the render thread,
+so motion is frame-rate independent:
+
+```kotlin
+LvglEngine.instance.setFrameCallback { deltaMs ->
+    angle += deltaMs * 0.0833f   // 360 degrees every 12 s
+    LvglUi.updateNode(1004, "hand", rotationDeg = angle % 360f)
+}
+```
+
+The callback is on the path that draws the next frame: return promptly, and hop
+to the UI thread before touching views. Install it once, not per frame.
+
+### Full-bleed screens
+
+`registerScreen(..., fullBleed = true)` drops the status bar and the app bar, for
+a watch face, a game board or a viewfinder. Fixed-size content (a canvas) is
+centred on both axes; a text column fills the width within a 16 dp gutter.
+See `app/src/main/java/com/lvgl/sample/FullBleedSampleScreen.kt` for
+the minimal example and `DrawingSampleScreen.kt` for shapes + frame callback
+together.
+
 ## 6. Click callbacks
 
 Native LVGL buttons that need Kotlin call back through

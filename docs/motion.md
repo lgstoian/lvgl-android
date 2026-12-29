@@ -105,6 +105,12 @@ the setting intentionally — the configuration is process-wide, like the engine
 - The polled values describe the platform's intent, not GPU completion time.
   They do not make the custom render thread phase-locked to vsync; see
   [performance.md](performance.md) for measurement caveats.
+- **This is not frame pacing.** It controls scroll throw and transition/spring
+  durations. Motion that must track real time — a sweeping second hand, a
+  needle, a game simulation — should be driven by
+  `LvglEngine.setFrameCallback`, which delivers the actual frame delta in ms on
+  the render thread. The two compose: a frame callback can still use
+  `LvglMotionConfig`'s durations.
 - These APIs are additive. `LvglActivity` subclasses still must not call
   `setContentView()`, and LVGL-thread callbacks still must hop to the UI thread
   before touching Android views.

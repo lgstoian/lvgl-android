@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-29
+
+The first release after the drawing work: fixes for two release-only defects the
+1.4.0 build only exposed under AddressSanitizer and a release link, plus the
+measured performance table and a documentation truth pass. No new features, no
+removals. VersionCode 9.
+
+### Fixed
+
+- **AddressSanitizer: stack-use-after-scope in the app-screen JSON parser.**
+  `JsonParser` stored a `const std::string&`, and `ui_update_node()` passed a
+  `const char*`; the compiler materialised a temporary `std::string` that died
+  at the end of the constructor call, so every `LvglUi.updateNode()` read stale
+  stack. The class now owns a copy when handed a C string and deletes the
+  rvalue overload so a temporary can never be bound again.
+- **Release link: undefined symbol `lvgl_android::dispatch_frame(float)`.**
+  The forward declaration is inside `namespace lvgl_android` but the definition
+  sat at global scope, so only the release link failed. The definition now lives
+  in the namespace next to `ui_emit_event()`.
+- **The performance monitor was not fed unless an app installed a frame
+  callback.** `LvglEngine` now registers its native frame bridge unconditionally
+  when the native handle is created, so `LvglPerformanceMonitor` is ticked from
+  the render thread once per rendered frame for every app.
+- **The game sample fed the monitor from a UI-thread `Handler` loop.** That
+  counted `postDelayed` ticks instead of rendered frames (and would have
+  double-counted alongside a frame callback). The loop stays for the game
+  simulation; the sink is left to the engine. `wired-performance-caller` now
+  checks the engine bridge and rejects a registration behind a conditional.
+- **`LvglPerformanceMonitor.start()`/`stop()`/`resetStats()` raced the render
+  thread.** The published state is volatile and `running` is written last on
+  start and first on stop, so a start from the UI thread cannot race the first
+  frame.
+
+### Changed
+
+- `screenshots/` and the README gallery now show the drawing and full-bleed
+  samples; the two screenshots that predated 1.4.0 were re-captured.
+- `tools/ci-dynamic.sh` treats `INSTRUMENTATION_ABORTED`, `System has crashed`,
+  `Starting 0 tests` and `ShellCommandUnresponsiveException` as an unhealthy
+  emulator, strengthens its device-readiness probe (boot animation stopped,
+  packages scanned, two responsive shell round trips) and recovers with a
+  bounded `adb reboot` plus a settle window instead of waiting for a wedged
+  system server. A failure on a healthy device is still never retried.
+- Documentation: the performance page no longer claims there is no native frame
+  callback, the quickstart covers drawing/frame callback/full bleed, and
+  `AGENTS.md` records the two release traps above.
+
+### Added
+
+- A second full-bleed sample screen (`FullBleedSampleActivity`, screen id 1004)
+  with no canvas, so the chrome-less path is proven independently of drawing.
+- `docs/performance.md` records measured results from a physical device run,
+  with the device, refresh rate, motion scales and the raw log location.
+- `screenshots/hardware/v141/` holds the two-device capture set and its verdict
+  document (`QA.md`), plus the raw performance logs.
+
+### Size
+
+Measured from this release's artifacts (`tools/size-report.ps1`, budget in
+brackets): **1.39 MB** arm64-v8a (4 MB), **1.41 MB** x86_64 (4 MB), **2.17 MB**
+universal APK (6 MB) and **4.36 MB** AAB. Within budget.
+
 ## [1.4.0] - 2026-12-29
 
 Drawing primitives for app-defined screens, a render-thread frame callback, and

@@ -21,6 +21,7 @@ import com.lvgl.android.ui.LvglUi
 class AppDemoActivity : LvglActivity() {
 
     override fun onCreateLvgl() {
+        SamplePerf.maybeStart(this)
         LvglNavigation.pushScreen("AppDemo")
         AppDemoScreen.register(this)
         setLvglScreen(AppDemoScreen.SCREEN_ID)

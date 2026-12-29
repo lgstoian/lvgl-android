@@ -96,7 +96,8 @@ object LvglUi {
      * @param title optional app-bar title.
      * @param showBack whether the app bar shows a back button.
      * @param fullBleed when true the screen has no status bar and no app bar:
-     *   the content is the whole screen, centred on both axes. Use it for a
+     *   the content is the whole screen: fixed-size content (a canvas) is centred,
+   *   a text column fills the width within a 16 dp gutter. Use it for a
      *   watch face, a game board or a viewfinder.
      * @param content the screen tree.
      */

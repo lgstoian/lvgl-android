@@ -525,6 +525,52 @@ static void test_polygon_gradient_is_resolved_in_shape_space() {
     ui_reset_app_screen();
 }
 
+/*
+ * A full-bleed screen has no chrome, and its text must wrap at the screen edge
+ * instead of running past it. On a 640x960@240dpi phone the first glyph of a
+ * long label was clipped by the screen edge; the cap is the regression guard.
+ */
+static void test_full_bleed_caps_text_width() {
+    static const char* kJson =
+        "[{\"t\":\"column\",\"gap\":8,\"pad\":0,\"children\":["
+        "{\"t\":\"label\",\"size\":15,"
+        "\"text\":\"A deliberately long full-bleed sentence that must wrap "
+        "at the screen edge on a narrow phone and never run past it.\"}"
+        "]}]";
+
+    UiTheme theme{};
+    ui_register_app_screen(1001, "", false, true, kJson);
+    launch_screen(1001, kDpi, theme);
+    pump(300);
+    lv_obj_update_layout(lv_screen_active());
+
+    lv_obj_t* screen = lv_screen_active();
+    CHECK(lv_obj_get_child_count(screen) >= 1);
+    if (lv_obj_get_child_count(screen) < 1) {
+        ui_reset_app_screen();
+        return;
+    }
+
+    const int max_w = LV_HOR_RES - 2 * ui_dpx(16, kDpi);
+    lv_obj_t* column = lv_obj_get_child(screen, 0);
+    CHECK(column != nullptr);
+    if (column == nullptr) {
+        ui_reset_app_screen();
+        return;
+    }
+    /* The root container is capped at the screen width minus the gutter... */
+    CHECK(lv_obj_get_width(column) <= max_w);
+    CHECK(lv_obj_get_width(column) > 0);
+    /* ...and the label inside wraps to that width, so no text can escape. */
+    CHECK(lv_obj_get_child_count(column) >= 1);
+    if (lv_obj_get_child_count(column) >= 1) {
+        const int w = lv_obj_get_width(lv_obj_get_child(column, 0));
+        CHECK(w <= max_w);
+        CHECK(w > 0);
+    }
+    ui_reset_app_screen();
+}
+
 int main() {
     setup_display();
     make_input();
@@ -541,6 +587,7 @@ int main() {
         { "app_screen_drawing_shapes", test_app_screen_drawing_shapes },
         { "polygon_gradient_is_resolved_in_shape_space",
           test_polygon_gradient_is_resolved_in_shape_space },
+        { "full_bleed_caps_text_width", test_full_bleed_caps_text_width },
     };
     for (const auto& test : tests) {
         std::fprintf(stderr, "RUN %s\n", test.name);
