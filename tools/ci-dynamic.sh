@@ -66,47 +66,47 @@ wait_for_boot() {
 # be re-run. The bound is long because a TCG-emulated API 36 image can take ten
 # minutes to become usable after `sys.boot_completed=1`.
 wait_for_device_ready() {
-  rounds="${1:-40}"
+  rounds="${1:-45}"
   i=0
   while [ "$i" -lt "$rounds" ]; do
     if device_ready; then
       return 0
     fi
     i=$((i + 1))
-    sleep 15
+    sleep 10
   done
   return 1
 }
 
 # adb can report "device" while the system is still unusable: a software-emulated
-# API 36 image reports boot_completed long before the package manager, the
-# activity manager and the instrumentation bridge can serve a run. A device that
-# answers a getprop but times out on a shell round trip is not healthy either.
+# API 36 image reports boot_completed long before the instrumentation bridge can
+# serve a run. Every probe below is a single, cheap property read or a shell round
+# trip: enumerating packages with `cmd package` on a TCG-loaded image takes tens
+# of seconds per call and made the readiness loop itself the bottleneck.
+device_probes() {
+  probe_state="$(adb devices | awk '/emulator-/ {print $2; exit}')"
+  probe_boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+  probe_sdk="$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+  probe_zygote="$(adb shell getprop init.svc.zygote 2>/dev/null | tr -d '\r')"
+}
+
+device_status() {
+  device_probes
+  echo "state=$probe_state boot_completed=$probe_boot sdk=$probe_sdk zygote=$probe_zygote"
+}
+
 device_ready() {
-  state="$(adb devices | awk '/emulator-/ {print $2; exit}')"
-  [ "$state" = "device" ] || return 1
-  boot="$(adb shell getprop sys.boot_completed 2>/dev/null)"
-  echo "$boot" | grep -q 1 || return 1
-  bootanim="$(adb shell getprop init.svc.bootanim 2>/dev/null)"
-  echo "$bootanim" | grep -q "stopped" || return 1
-  for service in package activity; do
-    probe="$(adb shell cmd "$service" 2>&1)"
-    echo "$probe" | grep -q "Can't find service" && return 1
-  done
-  # A live package service with zero packages means the system server restarted
-  # and has not rescanned /data yet.
-  count="$(adb shell cmd package list packages 2>/dev/null | grep -c package:)"
-  [ "${count:-0}" -gt 0 ] || return 1
-  # AGP reads this to pick the device. While the system server is coming up it
-  # answers empty and the run is skipped with "Unknown API Level" - the failure
-  # that made this job red on a perfectly healthy build.
-  sdk="$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
-  case "$sdk" in
+  device_probes
+  [ "$probe_state" = "device" ] || return 1
+  [ "$probe_boot" = "1" ] || return 1
+  # AGP reads the API level to pick the device. While the system server is
+  # starting it answers empty and the run is skipped with "Unknown API Level".
+  case "$probe_sdk" in
     ''|*[!0-9]*) return 1 ;;
   esac
-  # The shell channel itself must answer promptly, twice in a row. A device that
-  # fails here is the one that later reports INSTRUMENTATION_ABORTED.
-  adb shell true >/dev/null 2>&1 || return 1
+  # Zygote up means the runtime and system_server are serving; a device without
+  # it is the one that later reports INSTRUMENTATION_ABORTED.
+  [ "$probe_zygote" = "running" ] || return 1
   adb shell true >/dev/null 2>&1 || return 1
   return 0
 }
@@ -177,7 +177,8 @@ run_checks() {
 # attempt - starting an instrumented run too early fails with "Unknown API
 # Level" / "Starting 0 tests" even though the build is fine.
 if ! wait_for_device_ready; then
-  echo "=== emulator did not become ready before the first attempt; aborting"
+  echo "=== emulator did not become ready before the first attempt: $(device_status)"
+  echo "=== aborting (re-run the workflow)"
   exit 1
 fi
 if [ "$SMOKE_ONLY" != "1" ]; then
@@ -200,9 +201,11 @@ while [ "$attempt" -le "$ATTEMPTS" ]; do
 
   echo "=== attempt $attempt failed"
   if unhealthy_log "$attempt_log" || ! device_ready; then
+    echo "=== device state: $(device_status)"
     echo "=== emulator/adb channel is unhealthy; recovering the device"
     if ! recover_device; then
-      echo "=== emulator did not become ready; aborting (re-run the workflow)"
+      echo "=== emulator did not become ready: $(device_status)"
+      echo "=== aborting (re-run the workflow)"
       exit 1
     fi
     echo "=== device recovered; starting attempt $((attempt + 1))"
