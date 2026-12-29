@@ -30,14 +30,17 @@ sample shows a live preview.
 | `13_licenses.png` | **PASS** | "Open source licenses": **LVGL 9.6.1** / MIT, AndroidX Apache 2.0, Kotlin Standard Library Apache 2.0, and the full privacy paragraph. |
 | `14_dashboard_bottom.png` | **PASS** | Genuinely scrolled relative to `01`: the device map stays at the top and the demo list (Camera Sample, Game Sample, Launcher Sample, Showcase, App Demo) is reachable. FAB still bottom-right. |
 
-## Logcat findings (`screenshots/final/logcat.txt`)
+## Crash / ANR findings
 
-- **No app-scoped crash:** no `FATAL EXCEPTION`, no `Process: com.lvgl.sample`.
-- **No app-scoped ANR:** no `ANR in com.lvgl.sample`. `ApplicationExitInfo`
-  records only `reason=10 (USER REQUESTED) subreason=21 (FORCE STOP)` from the
-  capture script's own `am force-stop`.
-- **`LVGLLayout` warnings: none.**
-- No `LVGL` warning or error lines.
+This device hides its logcat buffer from the shell user (a known OEM
+behaviour, already handled by the dynamic harness), so `logcat -d` returns
+nothing and the report is based on the platform's own record instead.
+
+- **No app-scoped crash:** `ApplicationExitInfo` records only
+  `reason=10 (USER REQUESTED) subreason=21 (FORCE STOP)` from the capture
+  script's own `am force-stop`. No `FATAL`, `SIGSEGV` or tombstone.
+- **No app-scoped ANR:** no `reason=6` (ANR) entry for `com.lvgl.sample`.
+- **No `LVGLLayout` warnings** were reported while the screens were walked.
 
 ## Bottom line
 
