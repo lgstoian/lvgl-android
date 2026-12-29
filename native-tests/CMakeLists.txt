@@ -1,12 +1,18 @@
-# Host-side native tests for the LVGL Android Framework.
+# Host-side native tests and the offscreen renderer for the LVGL Android
+# Framework.
 #
 # Builds the production LVGL configuration and the platform-independent native
 # sources (UI kit, showcase, window and animation engine, app-screen renderer)
-# into one executable, with the Android-only pieces stubbed.
+# into one object library, with the Android-only pieces stubbed, then links two
+# executables against it:
+#
+#   native_tests  the regression tests (test_main.cpp)
+#   lvgl_render   renders a screen to a PNG for the design loop (render_main.cpp)
 #
 #   cmake -S native-tests -B native-tests/build -G Ninja
 #   cmake --build native-tests/build
 #   native-tests/build/native_tests
+#   native-tests/build/lvgl_render json:face.json out.png 600 600 440
 #
 # On Linux CI add -DNATIVE_TESTS_ASAN=ON to catch memory errors.
 cmake_minimum_required(VERSION 3.22)
@@ -41,7 +47,10 @@ file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS
 # tracked_alloc.cpp, so the tests can detect use-after-free and double free.
 list(FILTER LVGL_SOURCES EXCLUDE REGEX "lv_mem_core_clib\\.c$")
 
-add_executable(native_tests
+# An OBJECT library, not a static one: every LVGL translation unit must be
+# linked even when nothing references it directly, and archive semantics would
+# drop the ones only pulled in through lv_conf.h pointers.
+add_library(lvgl_android_host_objs OBJECT
     ${LVGL_SOURCES}
     ${CPP_DIR}/demo_ui.cpp
     ${CPP_DIR}/demo_showcase.cpp
@@ -50,35 +59,40 @@ add_executable(native_tests
     ${CPP_DIR}/lvgl_window.cpp
     stubs.cpp
     tracked_alloc.cpp
-    test_main.cpp
 )
 
-target_include_directories(native_tests PRIVATE
+target_include_directories(lvgl_android_host_objs PUBLIC
     ${LVGL_ROOT_DIR}/include
     ${CPP_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/shim
 )
 
-target_compile_definitions(native_tests PRIVATE
+target_compile_definitions(lvgl_android_host_objs PUBLIC
     LV_CONF_INCLUDE_SIMPLE
     LV_KCONFIG_IGNORE
     LV_ASSERT_CUSTOM_INCLUDE="lv_assert_handler.h"
 )
 
 if(MSVC)
-    target_compile_options(native_tests PRIVATE /W3)
+    target_compile_options(lvgl_android_host_objs PRIVATE /W3)
 else()
-    target_compile_options(native_tests PRIVATE
+    target_compile_options(lvgl_android_host_objs PRIVATE
         -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare
         -Wno-missing-field-initializers
         -include ${CMAKE_CURRENT_SOURCE_DIR}/shim/compat.h)
 endif()
 
+find_package(Threads REQUIRED)
+target_link_libraries(lvgl_android_host_objs PUBLIC Threads::Threads)
+
 option(NATIVE_TESTS_ASAN "Build the native tests with AddressSanitizer" OFF)
 if(NATIVE_TESTS_ASAN)
-    target_compile_options(native_tests PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
-    target_link_options(native_tests PRIVATE -fsanitize=address)
+    target_compile_options(lvgl_android_host_objs PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+    target_link_libraries(lvgl_android_host_objs PUBLIC -fsanitize=address)
 endif()
 
-find_package(Threads REQUIRED)
-target_link_libraries(native_tests PRIVATE Threads::Threads)
+add_executable(native_tests test_main.cpp)
+target_link_libraries(native_tests PRIVATE lvgl_android_host_objs)
+
+add_executable(lvgl_render render_main.cpp)
+target_link_libraries(lvgl_render PRIVATE lvgl_android_host_objs)
