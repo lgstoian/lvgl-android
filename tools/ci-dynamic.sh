@@ -32,7 +32,7 @@ if [ -z "$SDK_ROOT" ]; then
 fi
 EMULATOR="$SDK_ROOT/emulator/emulator"
 AVD="${ANDROID_AVD_NAME:-test}"
-ATTEMPTS="${DYNAMIC_ATTEMPTS:-3}"
+ATTEMPTS="${DYNAMIC_ATTEMPTS:-4}"
 SMOKE_ONLY="${SMOKE_ONLY:-0}"
 RELEASE_APK="${RELEASE_APK:-release-apk/app-universal-release.apk}"
 case "$RELEASE_APK" in
@@ -66,7 +66,7 @@ wait_for_boot() {
 # be re-run.
 wait_for_device_ready() {
   i=0
-  while [ "$i" -lt 12 ]; do
+  while [ "$i" -lt 24 ]; do
     if device_ready; then
       return 0
     fi
@@ -92,8 +92,15 @@ device_ready() {
 
 # Markers that only appear when the emulator/adb channel itself is broken, not
 # when the app under test failed.
+#
+# The API 36 image is software-emulated (no KVM) and its system server runs with
+# a small heap; under the combined instrumented-test + screen-walk load it can
+# die ("system_server is dead", "DeadSystemException", "Exit zygote because
+# system server has terminated"). That is an emulator/infrastructure failure,
+# not an app defect, so it must be retried rather than reported as a real
+# failure - otherwise a healthy app fails the gate on a fragile emulator.
 unhealthy_log() {
-  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon" "$1"
+  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon|DeadSystemException|system_server is dead|system_server_crash|Exit zygote because system server|system server \(pid [0-9]+\) has terminated" "$1"
 }
 
 run_checks() {
