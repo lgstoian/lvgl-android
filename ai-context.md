@@ -317,11 +317,15 @@ cd .. && git add lvgl && git commit -m "Update LVGL to vX.Y.Z"
 
 ### Emulator `INSTRUMENTATION_ABORTED: System has crashed` Is a Device Fault
 
-**Problem**: `connectedDebugAndroidTest` reported "Starting 0 tests" and aborted; waiting for `sys.boot_completed` did not recover it, four attempts in a row failed.
+**Problem**: the instrumented tests reported "Starting 0 tests" and aborted; waiting for `sys.boot_completed` did not recover it, four attempts in a row failed. A later run failed differently: `Device emulator-5554 API level=1. Cannot install split APKs`.
 
 **Root cause**: on the no-KVM software-emulated API 36 image the system server can wedge *after* `boot_completed=1` and after `cmd package` still answers. Waiting does not fix a wedged system server.
 
-**Resolution**: `tools/ci-dynamic.sh` treats `INSTRUMENTATION_ABORTED`, `System has crashed`, `Starting 0 tests` and `ShellCommandUnresponsiveException` as unhealthy-device markers, strengthens `device_ready()` (bootanim stopped, packages present, two responsive shell round trips) and recovers with a bounded `adb reboot` plus a settle window instead of only waiting. Never retry a failure on a healthy device: a real app failure must stay red.
+**Resolution**: `tools/ci-dynamic.sh` treats `INSTRUMENTATION_ABORTED`, `System has crashed`, `Starting 0 tests` and `ShellCommandUnresponsiveException` as unhealthy-device markers, probes readiness cheaply (device state, `boot_completed`, a numeric API level, zygote running, a responsive shell) and recovers with a bounded `adb reboot`. Never retry a failure on a healthy device: a real app failure must stay red.
+
+**And the durable part**: the tests are no longer run through Gradle's `connectedDebugAndroidTest`. AGP installs them with ddmlib's `SplitApkInstaller`, which refuses to run when its cached device API level is 1 - exactly what happens when ddmlib's property fetch times out on a slow TCG image (the shell still answers 36). `tools/ci-dynamic.sh` now builds `assembleDebugAndroidTest` and runs `adb install -r -t` + `adb shell am instrument -w com.lvgl.android.test/androidx.test.runner.AndroidJUnitRunner`, checking for `OK (`. adb has no API-level gate and the real failure is printed.
+
+**Also**: do not launch a system activity to "settle" the device before Gradle; that keeps the CPU busy precisely while ddmlib fetches the device properties.
 
 ## Emulator Commands Quick Reference
 

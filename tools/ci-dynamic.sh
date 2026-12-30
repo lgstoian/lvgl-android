@@ -164,8 +164,24 @@ run_checks() {
     return $?
   fi
 
-  ./gradlew :lvgl-android:connectedDebugAndroidTest --no-daemon &&
-    pwsh ./tools/dynamic-test.ps1 &&
+  # Build the instrumented-test APK and drive it with adb. AGP's
+  # connectedDebugAndroidTest installs it through ddmlib's SplitApkInstaller,
+  # which refuses to run when its cached device API level is 1 - exactly what
+  # happens when ddmlib's property fetch times out on a slow TCG image ("Device
+  # emulator-5554 API level=1. Cannot install split APKs"). adb has no such
+  # gate, and `am instrument` prints the real failure instead.
+  ./gradlew :lvgl-android:assembleDebugAndroidTest --no-daemon || return $?
+  test_apk="lvgl-android/build/outputs/apk/androidTest/debug/lvgl-android-debug-androidTest.apk"
+  if [ ! -f "$test_apk" ]; then
+    echo "=== instrumented test APK missing: $test_apk"
+    return 1
+  fi
+  adb install -r -t "$test_apk" || return $?
+  instrument_out="$(adb shell am instrument -w com.lvgl.android.test/androidx.test.runner.AndroidJUnitRunner 2>&1)"
+  echo "$instrument_out"
+  echo "$instrument_out" | grep -q "INSTRUMENTATION_FAILED" && return 1
+  echo "$instrument_out" | grep -q "OK (" || return 1
+  pwsh ./tools/dynamic-test.ps1 &&
     pwsh ./tools/dynamic-test.ps1 \
       -ApkPath "$RELEASE_APK" -Variant release -SmokeOnly \
       -ScreenshotDir screenshots/dynamic-release
