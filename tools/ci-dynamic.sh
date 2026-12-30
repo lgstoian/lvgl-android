@@ -115,14 +115,14 @@ device_ready() {
 # dexopt and settle before an instrumented run. Starting a test run against a
 # device that is still scanning /data is how you get a wedged system server.
 settle_device() {
-  sleep 45
-  # Launch a system activity (not our app: it is not installed yet in the CI
-  # job) so the package and activity managers actually serve a start, then go
-  # home. This is the cheapest way to force /data scanning and dexopt to finish.
-  adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1 || true
-  sleep 10
-  adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-  sleep 5
+  # Keep the device *quiet*. This used to launch Settings here to force dexopt;
+  # that keeps the CPU busy for minutes, and Gradle's ddmlib fetches the device
+  # properties (ro.build.version.sdk) in that window. When the fetch times out,
+  # ddmlib caches API level 1 and connectedDebugAndroidTest refuses to install:
+  #   "Device emulator-5554 API level=1. Cannot install split APKs"
+  # The readiness probe above already proves the services answer, so a short
+  # idle wait is both sufficient and harmless.
+  sleep 20
 }
 
 # Recovery that does not kill the emulator process: android-emulator-runner owns
