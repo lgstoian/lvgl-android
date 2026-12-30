@@ -1,0 +1,22 @@
+# Gradle / Android build outputs. A new project must not commit these: the
+# template is copied into a fresh repository, so it ships its own ignores
+# instead of relying on the framework's root .gitignore.
+.gradle/
+.kotlin/
+.idea/
+local.properties
+*.iml
+
+build/
+app/build/
+app/.cxx/
+
+# Signing material and local secrets.
+*.keystore
+*.jks
+keystore.properties
+release-artifacts/
+
+# OS noise.
+.DS_Store
+Thumbs.db

@@ -24,6 +24,19 @@ import java.util.concurrent.atomic.AtomicLong
  * without creating an engine display (for example a test harness) can still
  * call the sink itself from its own loop.
  *
+ * The first frame after [start] is a **warm-up**: it seeds the frame clock and
+ * is not counted. [start] usually runs before the first surface frame exists
+ * (an activity's `onCreate`), so that delta is the screen build - seconds, not
+ * a frame time - and counting it would inflate the average and the maximum of
+ * every run.
+ *
+ * A gap of a second or more is a **stall**, not a frame interval: the frame is
+ * still counted but its interval is reported separately (`stalls`), so a screen
+ * build, a GC pause or a doze does not distort `avgFrameTimeMs` /
+ * `maxFrameTimeMs`.
+ *
+ * @breadcrumb BC-042
+ *
  * Threading: [onFrameRendered] runs on the render thread and must stay cheap,
  * so the hot path takes no lock. [start], [stop] and [resetStats] are meant to
  * be called from the UI thread and publish their values through [running],
@@ -51,6 +64,15 @@ object LvglPerformanceMonitor {
      * the barrier that publishes the reset fields to the render thread. */
     @Volatile private var running = false
 
+    /* Consumed by the first onFrameRendered() after start(); see the KDoc. */
+    @Volatile private var needWarmup = true
+
+    /* A gap this large is an engine stall (screen build, GC, doze), not a frame
+     * interval. The frame still counts, but its interval is reported as a stall
+     * instead of polluting min/avg/max. */
+    private const val STALL_THRESHOLD_MS = 1_000L
+    @Volatile private var stallCount = 0L
+
     /** Starts a new measurement window and resets the frame counter and statistics. */
     @Synchronized
     fun start() {
@@ -64,6 +86,8 @@ object LvglPerformanceMonitor {
         frameTimeCount = 0
         minFrameTime = Long.MAX_VALUE
         maxFrameTime = 0L
+        stallCount = 0L
+        needWarmup = true
         running = true
         Log.i(TAG, "Performance monitor started")
     }
@@ -84,15 +108,28 @@ object LvglPerformanceMonitor {
     fun onFrameRendered() {
         if (!running) return
         val now = SystemClock.elapsedRealtimeNanos()
+        if (needWarmup) {
+            /* Seed only: the first frame after start() spans the screen build,
+             * not a frame, so it must not enter the statistics. */
+            lastFrameTime = now
+            needWarmup = false
+            return
+        }
         val frameTimeNs = now - lastFrameTime
         lastFrameTime = now
         val frameTimeMs = frameTimeNs / 1_000_000
+        frameCount.incrementAndGet()
+        windowFrameCount++
+        if (frameTimeMs >= STALL_THRESHOLD_MS) {
+            /* The frame was rendered, but nothing was produced for this long:
+             * keep it out of the frame-time statistics. */
+            stallCount++
+            return
+        }
         frameTimeSum += frameTimeMs
         frameTimeCount++
         if (frameTimeMs < minFrameTime) minFrameTime = frameTimeMs
         if (frameTimeMs > maxFrameTime) maxFrameTime = frameTimeMs
-        frameCount.incrementAndGet()
-        windowFrameCount++
 
         val elapsed = SystemClock.elapsedRealtime() - lastFpsTime
         if (elapsed >= 1000) {
@@ -101,7 +138,7 @@ object LvglPerformanceMonitor {
             val frames = windowFrameCount
             lastFps = (frames * 1000 / elapsed).toInt()
             val avgFrameTime = if (frameTimeCount > 0) frameTimeSum / frameTimeCount else 0
-            Log.i(TAG, "FPS: $lastFps | Avg: ${avgFrameTime}ms | Min: ${minFrameTime}ms | Max: ${maxFrameTime}ms | Total: ${frameCount.get()} frames")
+            Log.i(TAG, "FPS: $lastFps | Avg: ${avgFrameTime}ms | Min: ${minFrameTime}ms | Max: ${maxFrameTime}ms | Total: ${frameCount.get()} frames | Stalls: $stallCount")
             lastFpsTime = SystemClock.elapsedRealtime()
             windowFrameCount = 0
         }
@@ -126,7 +163,8 @@ object LvglPerformanceMonitor {
         "frameCount" to frameCount.get(),
         "avgFrameTimeMs" to if (frameTimeCount > 0) frameTimeSum / frameTimeCount else 0,
         "minFrameTimeMs" to if (frameTimeCount > 0) minFrameTime else 0,
-        "maxFrameTimeMs" to maxFrameTime
+        "maxFrameTimeMs" to maxFrameTime,
+        "stalls" to stallCount
     )
 
     /**

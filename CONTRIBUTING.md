@@ -42,6 +42,18 @@ otherwise.
 
 ## CI checks to run before a PR
 
+One command runs the same gates CI runs, including the native tests under
+AddressSanitizer (WSL on Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\verify.ps1
+```
+
+It prints a pass/fail table and writes each gate's log to `build/verify/`. For a
+fast loop before a release, add `-SkipRelease -SkipSmoke -SkipAsan`.
+
+The individual invocations, when you need one gate's detail:
+
 ```powershell
 .\gradlew.bat :lvgl-android:testDebugUnitTest :app:testDebugUnitTest :build-logic:test :lvgl-android:apiCheck
 .\gradlew.bat lintVitalRelease --no-daemon
@@ -79,6 +91,10 @@ positive) and a wiring canary proving the detector is actually invoked. See
 | `PlayComplianceGuardTest` | Play requirements, minimum exported surface, manifest attributes |
 | `IntegrationGuardTest` (v1.2.0) | Features are **wired**, not merely present in source |
 | `V130GuardTest` (v1.3.0) | Camera aspect and ROM motion are **wired**, not merely present in source |
+| `SampleRegistryGuardTest` (v1.4.2) | Every sample screen in `screenResolver` is on the dashboard or started by another screen, and its activity exists and is internal |
+| `LvglUiRegistryTest` (v1.4.2) | App-screen ids below the base are rejected; one id holds one tree; unregister drops it |
+| `LvglPerformanceMonitorTest` (v1.4.2) | The monitor's warm-up/stall rules and its UI-thread start/stop contract |
+| `native-tests` layout matrix (v1.4.2) | The dashboard, showcases and app screens build clean at four size/density cases, including landscape |
 
 `IntegrationGuardTest` registers seven fail-closed wiring detectors:
 

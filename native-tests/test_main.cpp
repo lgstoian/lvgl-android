@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 using namespace lvgl_android;
@@ -571,6 +572,156 @@ static void test_full_bleed_caps_text_width() {
     ui_reset_app_screen();
 }
 
+/*
+ * The layout lint runs on one size per build, and the app screens go through
+ * the same builders. Two 240 dpi defects shipped anyway - a schematic chip's
+ * second line was clipped and a full-bleed text column ran past the screen
+ * edge - because a 640x960@240dpi panel is a different layout problem from the
+ * 1080x2392@480dpi reference device. This builds the busiest screens across a
+ * size/density matrix and fails on any lint issue.
+ *
+ * The sidebar check is separate: the blank tail after the last demo row is a
+ * scroll-range defect, which the lint cannot see because nothing overlaps.
+ */
+static uint8_t g_matrix_buf[1600 * 40 * 4];
+
+/* Dev-only tree dump (LVGL_DUMP_TREE=1): coords, size, content width and child
+ * count per node, shallow enough to read and deep enough to reach a row. */
+static void dump_tree(lv_obj_t* obj, int depth, int max_depth) {
+    if (!obj || depth > max_depth) return;
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+    std::fprintf(stderr,
+                 "%*sobj %p pos %d,%d size %dx%d content_w %d children %u\n",
+                 depth * 2, "", static_cast<void*>(obj),
+                 coords.x1, coords.y1, lv_obj_get_width(obj), lv_obj_get_height(obj),
+                 lv_obj_get_content_width(obj), lv_obj_get_child_count(obj));
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < n; ++i) dump_tree(lv_obj_get_child(obj, i), depth + 1, max_depth);
+}
+
+static void set_display_size(int w, int h, int dpi) {
+    lv_display_t* disp = lv_display_get_default();
+    if (!disp) return;
+    lv_display_set_resolution(disp, w, h);
+    lv_display_set_dpi(disp, dpi);
+    lv_display_set_buffers(disp, g_matrix_buf, nullptr, sizeof(g_matrix_buf),
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
+}
+
+static void test_layout_matrix() {
+    struct Case { int w; int h; int dpi; const char* name; };
+    static const Case kCases[] = {
+        { 640, 960, 240, "640x960@240" },
+        { 1080, 2392, 480, "1080x2392@480" },
+        { 1440, 3200, 560, "1440x3200@560" },
+        { 1280, 800, 240, "1280x800@240 landscape" },
+    };
+
+    /* The two app-screen shapes that produced real defects: a fixed-size
+     * drawing (canvas + shapes) and a text-only full-bleed column. */
+    static const char* kDrawingJson =
+        "[{\"t\":\"canvas\",\"w\":320,\"h\":320,\"children\":["
+        "{\"t\":\"circle\",\"cx\":160,\"cy\":160,\"r\":150,"
+        "\"fill\":{\"k\":\"radial\",\"a\":16777215,\"b\":0,\"cx\":160,\"cy\":120,\"r\":150}},"
+        "{\"t\":\"polygon\",\"points\":[160,40,166,160,160,172,154,160],"
+        "\"fill\":{\"k\":\"linear\",\"a\":16777215,\"b\":8355712,\"x1\":160,\"y1\":40,\"x2\":160,\"y2\":172},"
+        "\"px\":160,\"py\":160},"
+        "{\"t\":\"arcshape\",\"cx\":160,\"cy\":160,\"r\":110,\"start\":200,\"sweep\":140,"
+        "\"sw\":6,\"c\":16777215,\"rounded\":true},"
+        "{\"t\":\"text\",\"text\":\"12\",\"x\":130,\"y\":200,\"size\":24,"
+        "\"c\":16777215,\"align\":\"center\",\"box\":60}"
+        "]}]";
+    static const char* kFullBleedJson =
+        "[{\"t\":\"column\",\"gap\":8,\"pad\":0,\"children\":["
+        "{\"t\":\"label\",\"size\":15,"
+        "\"text\":\"A long full-bleed sentence that must wrap at the screen edge on every size and never run past it.\"}"
+        "]}]";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "Drawing", true, true, kDrawingJson);
+    ui_register_app_screen(1001, "Full bleed", true, true, kFullBleedJson);
+
+    static const int kIds[] = { SCREEN_HOME, SCREEN_WIDGET, SCREEN_LAYOUT,
+                                SCREEN_SHOWCASE, 1000, 1001 };
+    for (const Case& c : kCases) {
+        set_display_size(c.w, c.h, c.dpi);
+        for (int id : kIds) {
+            launch_screen(id, c.dpi, theme);
+            pump(300);
+            lv_obj_update_layout(lv_screen_active());
+            pump(100);
+
+            /* Dev dump: identify the container whose percentage-width rows
+             * overflow it (only while diagnosing the landscape case). */
+            if (std::getenv("LVGL_DUMP_TREE")) {
+                std::fprintf(stderr, "TREE %s screen %d\n", c.name, id);
+                dump_tree(lv_screen_active(), 0, 5);
+            }
+
+            UiLayoutIssue issues[32];
+            const int n = ui_layout_check(lv_screen_active(), issues, 32);
+            if (n > 0) {
+                std::fprintf(stderr, "LAYOUT %s screen %d: %d issue(s)\n", c.name, id, n);
+                for (int i = 0; i < n && i < 4; ++i) {
+                    std::fprintf(stderr,
+                                 "  %s: %s (child %s in %s) rect %d,%d-%d,%d"
+                                 " parent %d,%d-%d,%d\n",
+                                 i == 0 ? "first" : "next",
+                                 issues[i].what ? issues[i].what : "?",
+                                 issues[i].child_class ? issues[i].child_class : "?",
+                                 issues[i].parent_class ? issues[i].parent_class : "?",
+                                 issues[i].x1, issues[i].y1, issues[i].x2, issues[i].y2,
+                                 issues[i].px1, issues[i].py1, issues[i].px2, issues[i].py2);
+                }
+            }
+            CHECK(n == 0);
+        }
+
+        /* Sidebar: scrolling to the end must leave no blank tail below the
+         * last panel beyond the deliberate FAB clearance. The sidebar pads its
+         * bottom by the FAB inset so the floating button never covers the last
+         * demo row, so the expected gap is exactly that pad - a larger gap
+         * means the scroll range ends before the content. */
+        launch_screen(SCREEN_HOME, c.dpi, theme);
+        pump(300);
+        lv_obj_t* sidebar = ui_home_sidebar();
+        CHECK(sidebar != nullptr);
+        if (sidebar) {
+            lv_obj_update_layout(sidebar);
+            const int max_scroll = lv_obj_get_scroll_bottom(sidebar);
+            if (max_scroll > 0) {
+                lv_obj_scroll_to_y(sidebar, max_scroll, LV_ANIM_OFF);
+                pump(50);
+                lv_obj_update_layout(sidebar);
+                const uint32_t count = lv_obj_get_child_count(sidebar);
+                if (count > 0) {
+                    lv_obj_t* last = lv_obj_get_child(sidebar, count - 1);
+                    lv_area_t a;
+                    lv_area_t s;
+                    lv_obj_get_coords(last, &a);
+                    lv_obj_get_coords(sidebar, &s);
+                    /* The sidebar's own bottom padding is the FAB clearance;
+                     * reading it back keeps the assertion in sync with it. */
+                    const int fab_clearance =
+                        lv_obj_get_style_pad_bottom(sidebar, LV_PART_MAIN);
+                    const int gap = s.y2 - a.y2;
+                    if (gap > fab_clearance + 4) {
+                        std::fprintf(stderr,
+                                     "SIDEBAR %s: %d px blank below the last panel"
+                                     " at max scroll (FAB clearance %d)\n",
+                                     c.name, gap, fab_clearance);
+                    }
+                    CHECK(gap <= fab_clearance + 4);
+                }
+            }
+        }
+    }
+
+    ui_reset_app_screen();
+    set_display_size(kWidth, kHeight, kDpi);
+}
+
 int main() {
     setup_display();
     make_input();
@@ -588,6 +739,7 @@ int main() {
         { "polygon_gradient_is_resolved_in_shape_space",
           test_polygon_gradient_is_resolved_in_shape_space },
         { "full_bleed_caps_text_width", test_full_bleed_caps_text_width },
+        { "layout_matrix", test_layout_matrix },
     };
     for (const auto& test : tests) {
         std::fprintf(stderr, "RUN %s\n", test.name);

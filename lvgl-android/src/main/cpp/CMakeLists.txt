@@ -49,6 +49,13 @@ if(ANDROID_ABI STREQUAL "x86_64")
     target_link_options(lvgl_android PRIVATE -latomic)
 endif()
 
+# 16 KB page-size alignment (Android 15+ devices, and a Google Play
+# requirement for releases after November 2025). NDK r26b's lld accepts the
+# flag; without it the ELF LOAD segments stay 4 KB-aligned and lint reports
+# Aligned16KB. Verified with `llvm-readelf -l liblvgl_android.so | grep LOAD`
+# (expected 0x4000). See BC-041 in docs/agent-breadcrumbs.json.
+target_link_options(lvgl_android PRIVATE "-Wl,-z,max-page-size=16384")
+
 target_link_libraries(lvgl_android
     ${log-lib}
     ${android-lib}

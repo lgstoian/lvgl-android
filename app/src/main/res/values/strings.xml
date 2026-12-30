@@ -16,7 +16,6 @@
     <string name="camera_status_captured">Camera status: saved photo %1$d</string>
     <string name="camera_status_capture_failed">Camera status: capture failed</string>
     <string name="camera_hint">Tap preview to switch</string>
-    <string name="camera_capture_button">CAPTURE</string>
 
     <!-- Launcher sample: the app grid is rendered by the native UI kit -->
 

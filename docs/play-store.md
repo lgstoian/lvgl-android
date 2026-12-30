@@ -1,6 +1,6 @@
 # Google Play readiness checklist
 
-Maps the project to Google Play's published requirements for v1.4.1. The
+Maps the project to Google Play's published requirements for v1.4.2. The
 machine-checkable items are enforced by `PlayComplianceGuardTest`. **The gates
 check project-side artifacts only: Play Console forms, the store listing and
 the privacy-policy URL remain a manual user step.**
@@ -14,7 +14,22 @@ the privacy-policy URL remain a manual user step.**
 ## 64-bit
 
 - **Requirement**: apps with native libraries must ship 64-bit versions.
-- **Project**: `arm64-v8a` and `x86_64` ABIs. ✓
+- **Project**: `arm64-v8a` and `x86_64` ABIs.
+
+## 16 KB page size
+
+- **Requirement**: from November 2025 Play requires native libraries that are
+  aligned to 16 KB memory pages (Android 15+ devices). `lld` keeps 4 KB
+  alignment by default, so this is a link flag, not a source change.
+- **Project**: `lvgl-android/src/main/cpp/CMakeLists.txt` links with
+  `-Wl,-z,max-page-size=16384`. Verify a build with:
+
+  ```powershell
+  & "$env:ANDROID_HOME\ndk\26.1.10909125\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe" -l <path-to-liblvgl_android.so> | Select-String LOAD
+  ```
+
+  Every `LOAD` line must end in `0x4000` (16 KB), not `0x1000`. Lint reports
+  `Aligned16KB` when it is missing, and `verify.ps1` runs `lintDebug`. ✓
 
 ## App bundle and signing
 

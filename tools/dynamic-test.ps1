@@ -239,7 +239,19 @@ $allActivities = @(
     "com.lvgl.sample/.DrawingSampleActivity",
     "com.lvgl.sample/.FullBleedSampleActivity"
 )
-$activities = if ($SmokeOnly) { @("com.lvgl.sample/.showcase.DemoShowcaseActivity") } else { $allActivities }
+# The "release smoke" walks the showcase plus every app screen: the app screens
+# are where the Kotlin DSL, canvas drawing and the frame callback live, and they
+# are exactly what R8 can silently break (a renamed JNI method, a stripped
+# callback). Walking only the showcase proved nothing about the features a
+# release actually ships.
+$smokeActivities = @(
+    "com.lvgl.sample/.showcase.DemoShowcaseActivity",
+    "com.lvgl.sample/.AppDemoActivity",
+    "com.lvgl.sample/.DrawingSampleActivity",
+    "com.lvgl.sample/.FullBleedSampleActivity",
+    "com.lvgl.sample/.LicensesActivity"
+)
+$activities = if ($SmokeOnly) { $smokeActivities } else { $allActivities }
 
 Invoke-Native { & $adb logcat -c 2>&1 | Out-Null }
 
@@ -255,6 +267,27 @@ $crashBefore = Get-CrashExitCount $exitInfoBefore
 
 Start-Activity "com.lvgl.sample/.MainActivity"
 foreach ($a in $activities) { Start-Activity $a }
+
+# --- The drawing hand must move in this artifact -----------------------------
+# A static dial means the frame callback was renamed away by R8 or never wired,
+# which is precisely the release-only failure this release fixed. Two captures
+# 2 s apart must differ: the hand sweeps 60 degrees in 2 s (12 s per revolution)
+# and the 1 Hz readout ticks.
+Start-Activity "com.lvgl.sample/.DrawingSampleActivity" "drawing-frame-a"
+Start-Sleep -Seconds 2
+Invoke-Native { & $adb shell screencap -p /sdcard/drawing-frame-b.png 2>&1 | Out-Null }
+Invoke-Native { & $adb pull /sdcard/drawing-frame-b.png (Join-Path $ScreenshotDir "drawing-frame-b.png") 2>&1 | Out-Null }
+$frameA = Join-Path $ScreenshotDir "drawing-frame-a.png"
+$frameB = Join-Path $ScreenshotDir "drawing-frame-b.png"
+if ((Test-Path $frameA) -and (Test-Path $frameB)) {
+    $hashA = (Get-FileHash $frameA -Algorithm SHA256).Hash
+    $hashB = (Get-FileHash $frameB -Algorithm SHA256).Hash
+    if ($hashA -eq $hashB) {
+        Fail "drawing screen did not change in 2 s: the frame callback is not running in this build"
+    }
+} else {
+    Fail "drawing frame captures are missing ($frameA / $frameB)"
+}
 
 # --- Tap a showcase tile (slow press so LVGL's input read period sees it) ---
 # The 2x2 grid is not at a fixed pixel or dp offset: the scaffold's bar and

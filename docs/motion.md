@@ -99,9 +99,12 @@ the setting intentionally — the configuration is process-wide, like the engine
 
 ## 4. Scope and caveats
 
-- Values are polled at activity create/configuration change and when a watched
-  `Settings.Global` key changes. A ROM that does not expose a key uses the
-  documented fallback; the log line tells you which values were actually found.
+- Values are polled at activity create/configuration change, when a watched
+  `Settings.Global` key changes, and when the **default display's refresh rate
+  changes** (a display-mode switch does not recreate the activity, so the render
+  thread would otherwise keep pacing to the old interval). A ROM that does not
+  expose a value uses the documented fallback; the log line tells you which
+  values were actually found.
 - The polled values describe the platform's intent, not GPU completion time.
   They do not make the custom render thread phase-locked to vsync; see
   [performance.md](performance.md) for measurement caveats.

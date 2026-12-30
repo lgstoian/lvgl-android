@@ -5,6 +5,7 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.motion
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.database.ContentObserver
 import android.hardware.display.DisplayManager
@@ -508,6 +509,12 @@ data class LvglMotionConfig(
          * Android framework object is constructed at class-load time. */
         private val observerHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
         private var observerRegistered = false
+
+        /* The **application** context, kept for the process lifetime because
+         * the observers (settings + display) are registered once for the whole
+         * process. This cannot outlive the process it belongs to, so it is not
+         * a leak; lint cannot tell an application context from an activity. */
+        @SuppressLint("StaticFieldLeak")
         private var observedContext: Context? = null
 
         private fun newAnimationScaleObserver(): ContentObserver =
@@ -528,6 +535,63 @@ data class LvglMotionConfig(
 
         private val animationScaleObserver: ContentObserver by lazy { newAnimationScaleObserver() }
 
+        /* --- Display refresh changes -------------------------------------- */
+        /* A display-mode switch (60 -> 120 Hz) does not recreate the activity,
+         * so nothing re-polled the interval and the render thread kept pacing
+         * to the old rate. Observe the default display and re-poll only when
+         * the refresh really changed: onDisplayChanged also fires for
+         * brightness and HDR changes, which are not pacing input. */
+        @Volatile private var lastRefreshHz: Float = 0f
+        private var displayManager: DisplayManager? = null
+        private var displayListener: DisplayManager.DisplayListener? = null
+
+        private fun newDisplayListener(): DisplayManager.DisplayListener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId != Display.DEFAULT_DISPLAY) return
+                    if (!enabled || overrideConfig != null) return
+                    val context = observedContext ?: return
+                    val hz = refreshHzFromContext(context)
+                    if (Math.abs(hz - lastRefreshHz) < 0.5f) return
+                    val config = poll(context)
+                    config.logPolled()
+                    config.apply()
+                    config.logApplied()
+                    lastRefreshHz = hz
+                }
+            }
+
+        private fun registerDisplayListener(context: Context) {
+            if (displayListener != null) return
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                ?: return
+            val listener = newDisplayListener()
+            try {
+                dm.registerDisplayListener(listener, observerHandler)
+                displayManager = dm
+                displayListener = listener
+            } catch (t: Throwable) {
+                Log.w(TAG, "Cannot observe the display refresh rate: $t")
+            }
+        }
+
+        private fun unregisterDisplayListener() {
+            val dm = displayManager
+            val listener = displayListener
+            displayManager = null
+            displayListener = null
+            if (dm != null && listener != null) {
+                try {
+                    dm.unregisterDisplayListener(listener)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Cannot unregister the display observer: $t")
+                }
+            }
+        }
+
         /**
          * Default entry point: poll (or use [overrideConfig]), push to LVGL and
          * observe Settings.Global animation scales for the process lifetime.
@@ -537,6 +601,7 @@ data class LvglMotionConfig(
          */
         fun install(context: Context): LvglMotionConfig {
             val config = overrideConfig ?: if (enabled) poll(context) else defaults()
+            lastRefreshHz = config.refreshHz
             config.logPolled()
             if (enabled || overrideConfig != null) {
                 config.apply()
@@ -551,6 +616,7 @@ data class LvglMotionConfig(
                 }
                 observerRegistered = false
                 observedContext = null
+                unregisterDisplayListener()
             }
             if (enabled && overrideConfig == null) {
                 observedContext = context.applicationContext
@@ -572,6 +638,7 @@ data class LvglMotionConfig(
                     }
                     observerRegistered = true
                 }
+                registerDisplayListener(context)
             }
             return config
         }

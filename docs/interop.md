@@ -1,6 +1,6 @@
 # Interoperating with the rest of your Android app
 
-> Applies to v1.4.1. This framework is **an addition to the Android UI toolkit,
+> Applies to v1.4.2. This framework is **an addition to the Android UI toolkit,
 > not a replacement for it**. You can put an LVGL surface inside a normal
 > Activity, Fragment or Compose screen, put native Android views above it, and
 > move any screen back to Views/Compose without rewriting the rest of the app.
@@ -132,7 +132,21 @@ fun LvglPane(screenId: Int, modifier: Modifier = Modifier) {
 The sample app does not depend on Compose, so this snippet is a recipe rather
 than a shipped screen. The same engine/surface rules apply.
 
-## 2. Native Android views above LVGL
+## 2. Screen registry ownership
+
+App screens are registered in a **process-wide** map keyed by id
+(`LvglUi.registerScreen`). Registering an id that already exists replaces its
+tree, and `LvglUi.unregisterScreen(id)` removes it for every caller. Because
+only one `LvglSurfaceView` can be live at a time, the working rule is **one
+owner per screen id**: the activity that registers an id is the one that
+unregisters it (see `DrawingSampleActivity` / `FullBleedSampleActivity`), and
+an activity that only reads a screen must not unregister it.
+
+This is also why the sample's activities are internal (`exported="false"`):
+they are reached through the exported `MainActivity` with an explicit intent,
+which keeps exactly one owner alive at a time.
+
+## 3. Native Android views above LVGL
 
 `LvglSurfaceView` intentionally calls `setZOrderOnTop(false)` and
 `setZOrderMediaOverlay(false)` so in-app dialogs and permission prompts render
@@ -189,7 +203,7 @@ field with full IME and TalkBack support, or a Compose `ComposeView` added to
 the same hierarchy. The rule is that the native view owns its own pixels; LVGL
 never draws inside it.
 
-## 3. Both directions of the bridge
+## 4. Both directions of the bridge
 
 **Android → LVGL.** `LvglEngine.instance.setScreen(id)`,
 `LvglEngine.instance.setStatusText(text)`, `LvglUi.updateNode(screenId, nodeId,
@@ -210,7 +224,7 @@ For built-in screens, `LvglEngine.ScreenNavigator` carries `navigateTo`,
 `navigateBack`, brightness and volume callbacks; `LvglActivity` registers one
 automatically, and a plain host can set `LvglEngine.instance.screenNavigator`.
 
-## 4. Escape hatches
+## 5. Escape hatches
 
 There are three ways to reduce or remove LVGL from an app, all incremental:
 

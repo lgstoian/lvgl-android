@@ -120,6 +120,12 @@ struct Engine {
      * bind has been superseded) and must not blank the newer surface. */
     std::atomic<uint64_t> bindGeneration{0};
 
+    /* Pacing diagnostics, logged once per 60 frames on LVGLPort. They exist so
+     * "58 FPS on a 60 Hz panel" can be explained (missed deadlines) instead of
+     * guessed, and are not used for scheduling. */
+    std::atomic<uint32_t> pacingFrames{0};
+    std::atomic<uint32_t> missedDeadlines{0};
+
     /* Real display density, captured from nativesurfaceChanged. */
     int dpi = 440;
 
@@ -576,7 +582,20 @@ static void lvgl_thread_func(Engine* engine) {
         const auto interval = std::chrono::microseconds(engine->frameIntervalUs.load());
         deadline += interval;
         const auto now = clock::now();
-        if (deadline <= now) deadline = now + interval;
+        if (deadline <= now) {
+            /* Count how many deadlines this frame skipped. `interval` is never
+             * zero (1000us floor), so the division is safe. */
+            if (interval.count() > 0) {
+                const auto behind = std::chrono::duration_cast<std::chrono::microseconds>(now - deadline);
+                engine->missedDeadlines += static_cast<uint32_t>(behind.count() / interval.count()) + 1;
+            }
+            deadline = now + interval;
+        }
+        if (engine->pacingFrames.fetch_add(1) % 60 == 0) {
+            LOGI("pacing: frames=%u missed_deadlines=%u interval=%.2fms",
+                 engine->pacingFrames.load(), engine->missedDeadlines.load(),
+                 static_cast<double>(engine->frameIntervalUs.load()) / 1000.0);
+        }
     }
     /* A natively-created thread must detach from the JVM before it exits;
      * otherwise ART keeps the Java thread peer alive and logs an error.
@@ -585,7 +604,10 @@ static void lvgl_thread_func(Engine* engine) {
     LOGI("LVGL thread stopped");
 }
 
-/* ---- Engine construction / teardown -------------------------------------- */
+/* Build note: the library links with a 16 KB page size so Android 15+ devices
+ * and Play's alignment check accept it.
+ * @breadcrumb BC-041
+ */
 
 /* LVGL is process-wide and is initialized once per process, but lv_deinit()
  * in nativeDestroy resets LVGL's own global state. Keep this flag file-scope

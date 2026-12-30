@@ -87,8 +87,29 @@ target_link_libraries(lvgl_android_host_objs PUBLIC Threads::Threads)
 
 option(NATIVE_TESTS_ASAN "Build the native tests with AddressSanitizer" OFF)
 if(NATIVE_TESTS_ASAN)
-    target_compile_options(lvgl_android_host_objs PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
-    target_link_libraries(lvgl_android_host_objs PUBLIC -fsanitize=address)
+    if(MSVC)
+        # MSVC ships its own ASan runtime with the compiler.
+        target_compile_options(lvgl_android_host_objs PRIVATE /fsanitize=address /Zi)
+        target_link_options(lvgl_android_host_objs PUBLIC /fsanitize=address)
+    else()
+        # GCC without libasan fails at link time with "cannot find -lasan",
+        # which hides the real cause. Probe the runtime and say what is missing.
+        execute_process(
+            COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
+            OUTPUT_VARIABLE ASAN_RUNTIME
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+        if(NOT ASAN_RUNTIME OR NOT EXISTS "${ASAN_RUNTIME}")
+            message(FATAL_ERROR
+                "NATIVE_TESTS_ASAN=ON but ${CMAKE_C_COMPILER} has no AddressSanitizer "
+                "runtime (looked for '${ASAN_RUNTIME}'). Install it (Linux: libasan / "
+                "gcc or clang) or run tools/native-asan.sh inside WSL/Linux - a Windows "
+                "mingw gcc typically ships without libasan.")
+        endif()
+        target_compile_options(lvgl_android_host_objs PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+        target_link_options(lvgl_android_host_objs PUBLIC -fsanitize=address)
+    endif()
 endif()
 
 add_executable(native_tests test_main.cpp)

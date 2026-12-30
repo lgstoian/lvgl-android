@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  # Dry run: runs the whole pipeline on a branch commit (build, sign, size,
+  # lint, release smoke, checksums, notes) and skips only the GitHub release.
+  # Use it before tagging so a pipeline problem costs a run, not a tag.
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Create the GitHub release (false = validate the pipeline only)'
+        required: true
+        default: true
+        type: boolean
 
 jobs:
   build:
@@ -18,8 +28,19 @@ jobs:
       # No /dev/kvm on hosted runners: allow TCG software emulation. Without
       # this the emulator exits before adb ever sees the device.
       ANDROID_I_WANT_MY_TCG: "yes"
+      # Publishing only happens on a tag push, or when a manual run asks for it.
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
 
     steps:
+    - name: Show release mode
+      run: |
+        if [ "$PUBLISH" = "true" ]; then
+          echo "mode: PUBLISH (a GitHub release will be created)"
+        else
+          echo "mode: DRY RUN (artifacts are built and gated, nothing is published)"
+        fi
+        echo "ref: $GITHUB_REF_NAME"
+
     - uses: actions/checkout@v4
       with:
         submodules: recursive
@@ -141,11 +162,17 @@ jobs:
 
     - name: Extract release notes
       run: |
-        VERSION="${GITHUB_REF_NAME#v}"
         PROP_VERSION=$(grep -E '^lvgl\.versionName=' gradle.properties | cut -d= -f2)
-        if [ "$VERSION" != "$PROP_VERSION" ]; then
-          echo "Tag $GITHUB_REF_NAME does not match lvgl.versionName=$PROP_VERSION"
-          exit 1
+        if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$PROP_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match lvgl.versionName=$PROP_VERSION"
+            exit 1
+          fi
+        else
+          # Dry run on a branch: there is no version tag to compare against.
+          VERSION="$PROP_VERSION"
+          echo "Dry run: versioning from gradle.properties ($VERSION)"
         fi
         mkdir -p release-artifacts
         awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md \
@@ -155,7 +182,7 @@ jobs:
 
     - name: Create Release
       uses: softprops/action-gh-release@v2
-      if: startsWith(github.ref, 'refs/tags/')
+      if: env.PUBLISH == 'true' && startsWith(github.ref, 'refs/tags/')
       with:
         files: release-artifacts/*
         body_path: release-artifacts/RELEASE_NOTES.md

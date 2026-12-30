@@ -19,7 +19,6 @@
 
     <string name="hybrid_controls_heading">LVGL controls</string>
     <string name="hybrid_controls_body">Toggle the switch or tap the button; the native TextView below updates through LvglUi.listener.</string>
-    <string name="hybrid_lvgl_toggle">LVGL switch</string>
     <string name="hybrid_lvgl_reset">Reset - LVGL to Android</string>
 
     <string name="hybrid_event_tap">LVGL button tapped</string>

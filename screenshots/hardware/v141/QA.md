@@ -103,9 +103,10 @@ out-of-bounds element, and no `LVGLLayout` warning for that screen.
 
 1. **Trailing blank area at the end of the dashboard sidebar on 640x960.**
    Scrolling the dashboard to the very end leaves ~130 dp of empty sidebar below
-   the last demo row. Every row is reachable, nothing overlaps and the layout
-   lint is clean; the panel simply reserves the leftover sidebar height. Worth a
-   look when the dashboard is next touched, not a v1.4.1 regression.
+   the last demo row. Follow-up: this is the **deliberate FAB clearance** (the
+   sidebar pads its bottom by the floating button's inset so the last row is
+   never covered); [v142/QA.md](../v142/QA.md) records the contract and the
+   native layout matrix asserts it.
 2. **Camera preview is scene-dark on the F22Pro.** The log confirms the camera
    opened and started (`Preview started on 0`), and the aspect is correct; the
    captured frame is dark because of what the lens faced.

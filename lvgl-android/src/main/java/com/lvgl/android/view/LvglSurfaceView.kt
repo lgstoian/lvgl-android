@@ -174,8 +174,19 @@ open class LvglSurfaceView @JvmOverloads constructor(
                 if (index >= 0) engine.onTouchEvent(1, event.getX(index), event.getY(index))
                 else engine.onTouchEvent(1, event.x, event.y)
                 activePointerId = MotionEvent.INVALID_POINTER_ID
+                /* A tap is a click as far as Android and accessibility are
+                 * concerned: LVGL does the real hit-testing, but skipping
+                 * performClick() hides the tap from TalkBack and from
+                 * setOnClickListener(), and lint flags the view for it. */
+                if (action == MotionEvent.ACTION_UP) performClick()
             }
         }
+        return true
+    }
+
+    /** Reports a tap to accessibility and to any click listener. */
+    override fun performClick(): Boolean {
+        super.performClick()
         return true
     }
 

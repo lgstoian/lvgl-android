@@ -1738,8 +1738,15 @@ static void on_power_clicked(lv_event_t* e) {
     }
 }
 
+/* Test hook: see ui_home_sidebar() in demo_ui.h. Reset on every build so a
+ * rebuilt screen never leaves a dangling pointer behind. */
+static lv_obj_t* g_home_sidebar = nullptr;
+
+lv_obj_t* ui_home_sidebar() { return g_home_sidebar; }
+
 void build_home_screen(int /*dpi*/) {
     /* @breadcrumb BC-020 */
+    g_home_sidebar = nullptr;
     lv_obj_t* screen = make_screen(g_theme, g_dpi);
 
     /* The dashboard is absolutely positioned: the screen's flex column would
@@ -1856,6 +1863,7 @@ void build_home_screen(int /*dpi*/) {
     lv_obj_t* sidebar = lv_obj_create(root);
     lv_obj_set_pos(sidebar, sx, sy);
     lv_obj_set_size(sidebar, sw, sh);
+    g_home_sidebar = sidebar;
     lv_obj_set_layout(sidebar, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(sidebar, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(sidebar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
@@ -1931,7 +1939,12 @@ void build_home_screen(int /*dpi*/) {
     lv_obj_set_flex_flow(chip_row, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(chip_row, ui_space(UI_SPACE_SM), LV_PART_MAIN);
     for (const char* p : kPeriph) {
-        ui_make_chip(chip_row, p, false);
+        /* Content-sized on purpose: a plain lv_obj defaults to a percentage
+         * width, and inside a wrap row nested in a padded panel that resolved
+         * against the panel rather than the row, making each chip 480 px wide
+         * in the 1280x800@240 landscape layout and overflowing the row. */
+        lv_obj_t* chip = ui_make_chip(chip_row, p, false);
+        lv_obj_set_width(chip, LV_SIZE_CONTENT);
     }
 
     /* Demos: every existing sample stays reachable (no feature removals). */
@@ -1947,10 +1960,11 @@ void build_home_screen(int /*dpi*/) {
         { LV_SYMBOL_EDIT,     "App Demo",         1000 },
         { LV_SYMBOL_IMAGE,    "Drawing",          1003 },
         { LV_SYMBOL_EYE_OPEN, "Full Bleed",       1004 },
+        { LV_SYMBOL_COPY,     "Hybrid",           1002 },
     };
-    static int demo_ids[10];
-    for (int i = 0; i < 10; i++) demo_ids[i] = kDemos[i].id;
-    for (int i = 0; i < 10; i++) {
+    static int demo_ids[11];
+    for (int i = 0; i < 11; i++) demo_ids[i] = kDemos[i].id;
+    for (int i = 0; i < 11; i++) {
         lv_obj_t* row = lv_obj_create(demos);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, LV_SIZE_CONTENT);
@@ -1972,6 +1986,13 @@ void build_home_screen(int /*dpi*/) {
         lv_obj_set_flex_grow(nm, 1);
         ui_make_label(row, LV_SYMBOL_RIGHT, 14, g_pal.dim);
     }
+
+    /* Resolve the whole sidebar tree once before the first refresh. Panels are
+     * LV_PCT(100) inside a scrollable column and the demo rows are LV_PCT(100)
+     * inside a padded panel; without this pass the percentages of the deeper
+     * rows could be resolved against the panel's border box instead of its
+     * content box, which overflowed the panel in landscape (1280x800@240). */
+    lv_obj_update_layout(sidebar);
 
     /* Theme FAB: toggles dark mode through Kotlin (see ui_set_theme_hook). */
     lv_obj_t* theme_fab = ui_make_fab(root, LV_SYMBOL_REFRESH, nullptr);

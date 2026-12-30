@@ -5,6 +5,7 @@
 // See LICENSE in the project root for full license information.
 package com.lvgl.android.system
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -81,6 +82,10 @@ object LvglSystemControl {
      * @return `true` when the reported status is charging or full (a full
      *   battery that is still plugged in reports [BatteryManager.BATTERY_STATUS_FULL]).
      */
+    // BATTERY_PROPERTY_STATUS is annotated API 26, but it is a compile-time
+    // constant and getIntProperty() exists since API 21, so the value is simply
+    // inlined into this class and works on the framework's minSdk (24).
+    @SuppressLint("InlinedApi")
     fun isCharging(context: Context): Boolean {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
         val status = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)

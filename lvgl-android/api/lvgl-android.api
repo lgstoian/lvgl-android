@@ -1596,6 +1596,7 @@ public class com/lvgl/android/view/LvglSurfaceView : android/view/SurfaceView, a
 	public final fun onPause ()V
 	public final fun onResume ()V
 	public fun onTouchEvent (Landroid/view/MotionEvent;)Z
+	public fun performClick ()Z
 	public fun surfaceChanged (Landroid/view/SurfaceHolder;III)V
 	public fun surfaceCreated (Landroid/view/SurfaceHolder;)V
 	public fun surfaceDestroyed (Landroid/view/SurfaceHolder;)V
@@ -1611,6 +1612,7 @@ public class com/lvgl/android/view/LvglSurfaceViewWithGestures : com/lvgl/androi
 	public synthetic fun <init> (Landroid/content/Context;Landroid/util/AttributeSet;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getLastGestureResult ()Lcom/lvgl/android/input/Gestures;
 	public fun onTouchEvent (Landroid/view/MotionEvent;)Z
+	public fun performClick ()Z
 }
 
 public final class com/lvgl/android/window/MultiWindowManager {

@@ -281,7 +281,7 @@ git checkout vX.Y.Z
 cd .. && git add lvgl && git commit -m "Update LVGL to vX.Y.Z"
 ```
 
-## Release, CI and Native Traps (v1.4.1)
+## Release, CI and Native Traps (v1.4.x)
 
 ### `dispatch_frame` Must Live Inside `namespace lvgl_android`
 

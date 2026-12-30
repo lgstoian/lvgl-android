@@ -108,16 +108,32 @@ class LvglAppGeneratorTest {
     }
 
     /**
-     * Guard: the generator's framework version must match the one real source
-     * of truth, or a scaffolded app resolves an artifact that was never
-     * released. `build-logic` is an included build one directory below the root.
+     * Guard: the framework version is written in four places - `gradle.properties`
+     * is the source of truth, and the generator constant plus the two template
+     * files are copies. A stale copy makes a scaffolded app resolve an artifact
+     * that was never released, so all four are asserted together.
+     *
+     * `build-logic` is an included build one directory below the root.
      */
     @Test
-    fun frameworkVersionMatchesGradleProperties() {
+    fun frameworkVersionMatchesEveryCopy() {
         val props = File("..", "gradle.properties").readText()
         val version = Regex("""(?m)^lvgl\.versionName=(.+)$""")
             .find(props)?.groupValues?.get(1)?.trim()
         assertEquals(LvglAppGenerator.FRAMEWORK_VERSION, version)
+
+        val coordinate = "com.lvgl.android:lvgl-android:$version"
+        val templateBuild = File("..", "template/app/build.gradle.kts").readText()
+        assertTrue(
+            "template/app/build.gradle.kts must depend on $coordinate",
+            templateBuild.contains(coordinate),
+        )
+
+        val templateReadme = File("..", "template/README.md").readText()
+        assertTrue(
+            "template/README.md must name $coordinate",
+            templateReadme.contains(coordinate),
+        )
     }
 
     @Test

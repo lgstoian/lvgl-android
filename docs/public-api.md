@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.4.1**. It documents only what exists in
+**v1.4.2**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -152,6 +152,13 @@ and `dropdown`) are invoked on the LVGL thread; [LvglUi.listener] is an
 additional screen-level hook. [LvglUi.updateNode] patches text, value, checked
 state, visibility, a drawing shape's transform (`rotationDeg`, `pivotX`,
 `pivotY`, `scale`) or a label's `color` from any thread.
+
+**Registry ownership.** The registry is process-wide and holds **one tree per
+id**: a second `registerScreen(id)` replaces the first, and
+`unregisterScreen(id)` drops it for the whole process. Two activities that
+register the same id silently replace each other, so a screen id has exactly one
+owner. The rule follows from `docs/interop.md`: there is one live
+`LvglSurfaceView` per process.
 
 `registerScreen` also takes `fullBleed` (default false): a full-bleed screen has
 no status bar and no app bar. Fixed-size content (a canvas) is centred on both
@@ -614,6 +621,13 @@ target)` and `navigateBack(activity)`.
 ```kotlin
 LvglNavigation.pushScreen("Dashboard")
 ```
+
+### `LvglSurfaceView` and `LvglSurfaceViewWithGestures`
+
+Both views report a tap through `performClick()` on `ACTION_UP`, so TalkBack and
+`setOnClickListener()` see it; LVGL still does the real hit-testing. Forward
+`onResume()` / `onPause()` / `destroy()` from the host lifecycle and host one
+live view per process (see [interop.md](interop.md)).
 
 ## accessibility
 

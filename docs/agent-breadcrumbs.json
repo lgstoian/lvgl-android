@@ -826,7 +826,7 @@
       "consequences": [
         "Motion driven from the callback advances by real elapsed time, so it looks the same at 60 Hz and at 120 Hz.",
         "The callback runs on the render thread and must return promptly; it is on the path that draws the next frame.",
-        "Installing the callback is what enables the performance monitor's frame statistics.",
+        "The bridge is registered unconditionally when the engine is created, so LvglPerformanceMonitor ticks even for an app that never installs a frame callback (fixed in v1.4.1).",
         "The callback is replayed after engine re-initialization, like registered screens and listeners."
       ],
       "files": [
@@ -851,6 +851,51 @@
         "Do not use the 32-bit LVGL tick as the delta; use the monotonic frame time."
       ],
       "ai_hint": "If motion is jerky or drifts, check whether it is driven by a Kotlin timer instead of the frame callback, and whether the callback is doing work that belongs on the UI thread."
+    },
+    {
+      "id": "BC-041",
+      "title": "Native libraries are 16 KB page-aligned at link time",
+      "decision": "lvgl-android/src/main/cpp/CMakeLists.txt links with -Wl,-z,max-page-size=16384 so every LOAD segment is 16 KB aligned, and docs/play-store.md records the command to verify it (llvm-readelf -l | grep LOAD must end in 0x4000).",
+      "rationale": "Android 15+ devices can use 16 KB memory pages, and Google Play requires native libraries aligned to 16 KB for releases after November 2025. lld keeps the historical 4 KB alignment by default, so it is a link-time decision rather than a source change. Lint reports it as Aligned16KB.",
+      "consequences": [
+        "A release build must show LOAD alignment 0x4000, not 0x1000.",
+        "The flag is applied to both ABIs; arm64-v8a is the one Play checks.",
+        "Lint's Aligned16KB finding is treated as a release gate, not a warning to suppress."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/CMakeLists.txt",
+        "docs/play-store.md"
+      ],
+      "symbols": ["max-page-size", "16384", "Aligned16KB"],
+      "see_also": ["BC-031"],
+      "do_not": [
+        "Do not suppress Aligned16KB; verify the segment alignment instead.",
+        "Do not assume the NDK default is 16 KB aligned."
+      ],
+      "ai_hint": "If Play rejects a build for 16 KB alignment, check the link flag and run llvm-readelf -l on the shipped .so before touching source."
+    },
+    {
+      "id": "BC-042",
+      "title": "A measurement window excludes the first frame and counts stalls separately",
+      "decision": "LvglPerformanceMonitor treats the first onFrameRendered() after start() as a warm-up that only seeds the clock, and any gap of 1000 ms or more as a stall: the frame is counted but its interval is reported through stats.stalls instead of min/avg/max frame time.",
+      "rationale": "start() usually runs in an activity's onCreate, before the first surface frame exists, so the first interval is the screen build (seconds, not a frame). A later multi-second gap is an engine stall (screen build, GC, doze), which is useful to know but must not distort frame-time statistics used to claim steady-state performance. Without both rules, measured tables reported 9.7 s 'frame times' for a screen build.",
+      "consequences": [
+        "getStats() reports stalls, and the per-second log line includes 'Stalls: N'.",
+        "A stall still increments the frame count and the one-second FPS window.",
+        "The measured table in docs/performance.md states that the first frame and stalls are excluded."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/perf/LvglPerformanceMonitor.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/perf/LvglPerformanceMonitorTest.kt",
+        "docs/performance.md"
+      ],
+      "symbols": ["needWarmup", "STALL_THRESHOLD_MS", "stallCount", "stalls"],
+      "see_also": ["BC-040"],
+      "do_not": [
+        "Do not report the screen build as a frame time, and do not drop the frame either.",
+        "Do not lower the stall threshold to hide ordinary slow frames."
+      ],
+      "ai_hint": "If measured frame times look impossible (multi-second 'frames'), check whether the first-frame warm-up and the stall rule are still in place."
     }
   ]
 }

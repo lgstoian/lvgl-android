@@ -352,6 +352,13 @@ struct UiLayoutIssue {
     const char* child_class;    /* LVGL class name of the offending child */
 };
 int  ui_layout_check(lv_obj_t* root, UiLayoutIssue* out, int max_issues);
+
+/* Test hook: the sidebar object of the most recently built home screen, or
+ * null. The sidebar is the scrollable panel column, and the host-side layout
+ * matrix uses it to assert that scrolling to the end leaves no blank tail
+ * (the 640x960 defect: the last demo row sat at the top of a taller region).
+ * It dangles if the screen was rebuilt since, so use it immediately. */
+lv_obj_t* ui_home_sidebar();
 void ui_layout_report(lv_obj_t* root);   /* logcat warnings (debug builds) */
 void ui_layout_report_json(lv_obj_t* root, char* buf, size_t len);
 void ui_layout_lint_set_enabled(bool enabled);

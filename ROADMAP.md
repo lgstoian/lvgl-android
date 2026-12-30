@@ -1,7 +1,7 @@
 # LVGL Android Framework - Development Roadmap
 
 > Revised: 2026-12-29
-> Current release: v1.4.1 (versionCode 9)
+> Current release: v1.4.2 (versionCode 10)
 > Next milestone: v1.5.0 - image pipeline, per-screen lint opt-out, group nodes
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
@@ -226,10 +226,11 @@ the next agent finds them; they are not silently dropped.
 | T-12 | No group node, so a hand with a lume insert needs two node ids rotated together. | `LvglNode`, `lvgl_ui.cpp` |
 | T-13 | The status-bar title is the device model and cannot be set per app. | `demo_ui.cpp` |
 | T-15 | The layout lint's per-screen opt-out is still C++-only; a drawing screen cannot silence it from Kotlin. | `demo_ui.cpp`, `LvglUi` |
-| T-16 | The template has no `.gitignore`, so `app/build`, `.gradle` and `local.properties` get committed by a new project. | `template/` |
 | T-17 | `LvglActivity.onCreate` calls `onCreateLvgl()` from inside `super.onCreate()`, so an app cannot use `lateinit` for anything `onCreateLvgl` touches. | `LvglActivity.kt` |
+| T-18 | The refresh-rate observer (v1.4.2) is implemented but has not been observed on a panel that supports 90/120 Hz; the F22Pro used for the run has a single 60 Hz mode. | `LvglMotionConfig`, `lvgl_port.cpp` |
 
-T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`) is done.
+T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`), T-16
+(the template's `.gitignore`) and the v1.4.2 release-engineering items are done.
 
 ## Non-goals
 
@@ -250,12 +251,29 @@ Achieved in v1.4.0:
 - Zero known crash, use-after-free or data-race findings in shipped code
   (the ASan and data-race findings found in v1.4.1's pass are fixed, below).
 
-Carried into v1.4.1 and closed there:
+Achieved in v1.4.1:
 
 - The performance table filled from a physical-device run.
 - Every `.md` in the repo agrees with the code, not with the previous release.
 - A pixel pass on a high-density and a low-density physical device, not only the
   emulator.
+
+Achieved in v1.4.2:
+
+- One command runs the whole release gate set (`tools/verify.ps1`), including
+  AddressSanitizer, and the version is written in one place.
+- The published artifact proves the features it ships: the release smoke walks
+  every app screen and asserts the frame callback moves.
+- Layout is checked across a size/density matrix (including landscape), not on
+  one reference device.
+- Measured performance on two physical devices, with the device-side traps that
+  make a run look broken (a silenced log buffer) documented.
+
+Still open for v1.5.0:
+
+- The refresh-rate observer is implemented and unit-level tested, but the
+  high-refresh path has not been observed on hardware: the only panel that
+  supports 90/120 Hz was not connected for the v1.4.2 run.
 
 ## Progress tracking
 
@@ -266,10 +284,10 @@ Carried into v1.4.1 and closed there:
 | 29. Release integrity | Complete | v1.3.1 release verified it |
 | 30. Documentation truth | Complete | Consistency guard pending |
 | 31. Test depth | In progress | See remaining list |
-| 32. Frame pacing and performance | In progress | Frame callback + monitor bridge landed; measured table in v1.4.1 |
+| 32. Frame pacing and performance | Complete | Frame callback, monitor bridge, warm-up frame, pacing diagnostics and the measured table (v1.4.1, re-measured v1.4.2). The high-refresh verification stays open |
 | 33. Public API contracts | In progress | Remaining polish |
 | 34. Accessibility completion | Not started | |
-| 35. Interop and developer experience | In progress | |
+| 35. Interop and developer experience | Complete | Quickstart covers drawing/frame/bleed; the hybrid sample has an entry point; template + generator share one version (v1.4.2) |
 | 36. LVGL currency | Deferred | Explicitly out of this release |
 
 ## Architecture Decision Records
@@ -502,3 +520,10 @@ appendix.
 - 2026-11-26: Phase 26 complete; v1.3.0 shipped.
 - 2026-12-09: v1.3.1 shipped; revised after the full-project audit. Phases 1-26
   compressed to history, Phases 27-36 added, ADR-021 added.
+- 2026-12-29: v1.4.0 shipped (drawing shapes, frame callback, full-bleed screens)
+  and v1.4.1 followed (release-link and ASan fixes, the measured performance
+  table, a second device class in the visual pass).
+- 2026-12-30: v1.4.2 prepared: one-command verification, single-source version
+  and sizes, a release dry run, a layout matrix over four size/density cases, the
+  release smoke walking every app screen, 16 KB page alignment, and the
+  accessibility / refresh-rate / lint clean-up. Phases 32 and 35 closed.

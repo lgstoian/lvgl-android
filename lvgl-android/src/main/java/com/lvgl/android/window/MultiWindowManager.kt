@@ -83,10 +83,13 @@ class MultiWindowManager(private val activity: Activity) {
         isResumed = false
     }
 
-    /** Whether the device supports multi-window mode (Android 7.0+). */
-    fun isMultiWindowSupported(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-    }
+    /**
+     * Whether the device supports multi-window mode (Android 7.0+).
+     *
+     * Always `true`: the framework's minSdk is 24 (Android 7.0), so this is a
+     * capability query kept for source compatibility, not a version check.
+     */
+    fun isMultiWindowSupported(): Boolean = true
 
     /**
      * Requests picture-in-picture mode with the given aspect ratio.
@@ -104,7 +107,9 @@ class MultiWindowManager(private val activity: Activity) {
                     .setAspectRatio(aspect)
                     .build()
             )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        } else {
+            // Android 7.x has no parameters object; minSdk 24 makes this the only
+            // remaining branch.
             @Suppress("DEPRECATION")
             activity.enterPictureInPictureMode()
         }
@@ -136,11 +141,7 @@ class MultiWindowManager(private val activity: Activity) {
     }
 
     private fun hintFrom(config: Configuration): LayoutHint {
-        val sw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            config.smallestScreenWidthDp
-        } else {
-            config.screenWidthDp
-        }
+        val sw = config.smallestScreenWidthDp
         val screenSize = config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK
         val twoPane = sw >= 600 || screenSize >= Configuration.SCREENLAYOUT_SIZE_LARGE
         return LayoutHint(sw, twoPane)

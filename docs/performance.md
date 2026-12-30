@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.4.1. This page explains how to measure LVGL rendering with
+> Applies to v1.4.2. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. Section 2 records a **measured** run on two physical
 > devices; no emulator or estimated figure is presented as a result.
@@ -22,10 +22,10 @@ val stats = LvglPerformanceMonitor.getStats()
 LvglPerformanceMonitor.stop()
 ```
 
-- `getFps()` — frames per second over the last completed one-second window.
-- `getFrameCount()` — frames since `start()`.
-- `getStats()` — snapshot map with the keys above; frame times are in ms.
-- `resetStats()` — clears frame-time statistics but keeps the frame count and
+- `getFps()` �?" frames per second over the last completed one-second window.
+- `getFrameCount()` �?" frames since `start()`.
+- `getStats()` �?" snapshot map with the keys above; frame times are in ms.
+- `resetStats()` �?" clears frame-time statistics but keeps the frame count and
   the running flag.
 
 **The engine drives the sink.** `LvglEngine` registers its native frame
@@ -36,8 +36,13 @@ and must not add a second caller: a `postDelayed` loop on the UI thread counts
 ticks rather than rendered frames and double-counts if the app also installs a
 frame callback. The `wired-performance-caller` integration guard fails the
 build if the bridge stops feeding the sink or is registered behind a
-conditional. (A host that renders LVGL without creating an engine display — a
-test harness — can still call the sink itself.)
+conditional. (A host that renders LVGL without creating an engine display �?" a
+test harness �?" can still call the sink itself.)
+
+The **first frame after `start()` is a warm-up**: it seeds the frame clock and
+is not counted, because `start()` usually runs before the first surface frame
+exists and that delta is the screen build (seconds), not a frame time. Without
+it, the average and the maximum of a run are inflated by the build.
 
 The hot path takes no lock. `start()`, `stop()` and `resetStats()` are safe to
 call from the UI thread: their state is volatile, `start()` publishes `running`
@@ -88,54 +93,68 @@ Two device-side traps cost more time than the measurement itself:
 Keep the monitor's `start()`/`stop()` calls in the app around the measured
 window; the engine's native frame bridge drives `onFrameRendered()` from the
 render thread, so the numbers are rendered frames, not a UI-thread timer. Capture the logcat line
-(`FPS: … | Avg: …ms | Min: …ms | Max: …ms | Total: … frames`) and `getStats()`
+(`FPS: �?� | Avg: �?�ms | Min: �?�ms | Max: �?�ms | Total: �?� frames`) and `getStats()`
 if the app surfaces it. For comparison, also capture the optional layout-lint
 tag `LVGLLayout` and the engine tag `LvglEngine`. Repeat per screen and note the
 device, Android version, ABI, refresh rate and motion scales alongside each row.
 
-## 2. Results — measured on two physical devices (v1.4.1)
+## 2. Results — measured on physical devices
 
-Measured 2026-12-29 with the **v1.4.1 release APK**
-(`app-universal-release.apk`, versionCode 9), 60 s per screen after a 15 s
-settle, one `LvglPerfMon` line per completed second. **FPS** is the median of
-the completed one-second windows after the first two (the first windows include
-the screen build). **Frame time** is the cumulative average / minimum / maximum
-from the last line of the run; the maximum includes the initial screen build
-because `start()` runs before the surface exists.
+Measured with the **release APK** (`app-universal-release.apk`), 60 s per
+screen after a 15 s settle, one `LvglPerfMon` line per completed second.
+**FPS** is the median of the completed one-second windows after the first two.
+**Frame time** is the cumulative average / minimum / maximum from the last line
+of the run: the first frame after `start()` is a warm-up and is excluded, and a
+gap of a second or more is reported as a **stall** instead of a frame time, so
+a screen build or a cold start cannot inflate the average.
 
-| Device (ABI) | Android | Mode | Screen | FPS | Frame time avg / min / max (ms) | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Z2465N, 1080x2392 @ 480 dpi (arm64-v8a) | 16 / API 36 | 60 Hz | Dashboard (0) | 58 | 16 / 2 / 177 | |
-| Z2465N | 16 | 60 Hz | App Demo (1000) | 58 | 16 / 2 / 190 | |
-| Z2465N | 16 | 60 Hz | Drawing (1003) | 59 | 18 / 9 / 9759 | Frame callback + 1 Hz readout |
-| Z2465N | 16 | 60 Hz | Full bleed (1004) | 60 | 16 / 11 / 91 | |
-| Z2465N | 16 | 60 Hz | Game sample (5) | 58 | 16 / 5 / 114 | `targetFps` = 60 |
-| F22Pro, 640x960 @ 240 dpi (arm64-v8a) | 14 / API 34 | 60 Hz | Dashboard (0) | 60 | 16 / 6 / 157 | |
-| F22Pro | 14 | 60 Hz | App Demo (1000) | 60 | 16 / 6 / 123 | |
-| F22Pro | 14 | 60 Hz | Drawing (1003) | 58 | 17 / 13 / 5684 | Frame callback + 1 Hz readout |
-| F22Pro | 14 | 60 Hz | Full bleed (1004) | 60 | 16 / 7 / 76 | |
-| F22Pro | 14 | 60 Hz | Game sample (5) | 60 | 16 / 0 / 80 | `targetFps` = 60 |
+### v1.4.2 — F22Pro (arm64-v8a, Android 14 / API 34, 640x960 @ 240 dpi, 60 Hz)
 
-Raw `LvglPerfMon` logs for every run: `screenshots/hardware/v141/perf/`.
+| Screen | FPS | Frame time avg / min / max (ms) | Stalls | Notes |
+| --- | --- | --- | --- | --- |
+| Dashboard (0) | 60 | 16 / 4 / 28 | 0 | |
+| App Demo (1000) | 60 | 16 / 6 / 26 | 0 | |
+| Drawing (1003) | 58 | 16 / 13 / 33 | 0 | Frame callback + 1 Hz readout |
+| Full bleed (1004) | 60 | 16 / 15 / 53 | 0 | |
+| Game sample (5) | 60 | 16 / 2 / 30 | 0 | `targetFps` = 60 |
 
-**What the numbers say.** Both panels were in their 60 Hz mode, so 58-60 FPS is
-the ceiling: the render thread is paced to the display and the framework is
-keeping up on both a 1080p/480 dpi device and a 640x960/240 dpi one. The
-maximums (76-190 ms) are the first frame after `start()`, which includes
-building the screen; they are not steady-state stalls. The only screen whose
-cost is not trivial is the drawing screen, and it is governed by the drawing's
-pixel area: repainting a readout inside a 320 dp canvas (960 px square at
-480 dpi) cost ~17 ms per change, which is why the sample updates its readout at
-1 Hz — see the caveat in section 3.
+### v1.4.1 — Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi, 60 Hz)
+
+| Screen | FPS | Frame time avg / min / max (ms) | Notes |
+| --- | --- | --- | --- |
+| Dashboard (0) | 58 | 16 / 2 / 177 | |
+| App Demo (1000) | 58 | 16 / 2 / 190 | |
+| Drawing (1003) | 59 | 18 / 9 / 9759 | Pre-stall-rule run: the 9.7 s maximum is the screen build |
+| Full bleed (1004) | 60 | 16 / 11 / 91 | |
+| Game sample (5) | 58 | 16 / 5 / 114 | `targetFps` = 60 |
+
+Raw `LvglPerfMon` logs: `screenshots/hardware/v142/perf/` (v1.4.2) and
+`screenshots/hardware/v141/perf/` (v1.4.1). The v1.4.2 rows come from two runs
+of the same UI build: the drawing row was re-measured after the stall rule
+landed, and the other four immediately before it. The rule changes only how a
+gap is reported, not what the renderer does.
+
+**The Z2465N was not connected for the v1.4.2 run**, so its rows are the last
+recorded measurement on that device (v1.4.1) and are labelled as such. The
+consequence is recorded as an open item: the v1.4.2 refresh-rate observer has
+not been observed on a panel that supports 90/120 Hz (ROADMAP T-18), and both
+measured panels run their 60 Hz mode.
+
+**What the numbers say.** 58-60 FPS on a 60 Hz panel is the ceiling, and the
+framework holds it on a 1080p/480 dpi device and on a 640x960/240 dpi one. No
+screen reports a stall in v1.4.2. The drawing screen is the only one whose cost
+is not trivial, and it is governed by the drawing's pixel area: repainting a
+readout inside a 320 dp canvas cost ~17 ms per change, which is why the sample
+updates its readout at 1 Hz — see the caveat in section 3.
 
 Do not copy emulator numbers into this table. The CI emulator uses
 `swiftshader_indirect` software rendering; its frame times say nothing about a
 GPU-backed phone.
 
-## 3. What to expect — qualitatively
+## 3. What to expect �?" qualitatively
 
 - On a normal phone the UI is a single full-screen `SurfaceView` with a
-  full-framebuffer copy and a BGRA→RGBA swap in the flush callback. Simple
+  full-framebuffer copy and a BGRA�+'RGBA swap in the flush callback. Simple
   Material 3 screens (labels, buttons, cards) are inexpensive; the cost grows
   with overdraw, large animated windows and continuous animations.
 - The render thread paces to one deadline derived from the display refresh
@@ -148,6 +167,11 @@ GPU-backed phone.
   composed by Android's window compositor. They do not go through LVGL's frame
   loop and can add latency and GPU work of their own; measure the hybrid/camera
   screen separately.
+- **Pacing diagnostics.** `LVGLPort` logs `pacing: frames=�?� missed_deadlines=�?�
+  interval=�?�ms` once per 60 frames. `missed_deadlines` counts the pacing
+  deadlines the render loop skipped, i.e. frames it did not have time to
+  produce; it is the honest explanation of "58 FPS on a 60 Hz panel" instead of
+  a guess, and it is measured rather than assumed.
 - **A text update inside a canvas repaints the whole canvas.** A shape
   transform (rotationDeg) repaints only that shape's own layer, which is cheap;
   a text node is part of the canvas's layer, so changing its string repaints
@@ -184,6 +208,7 @@ That is a deliberate trade-off, not an oversight:
   per-frame logging.
 
 If your app needs precise frame scheduling, platform animation APIs, or deep
-GPU profiling, consider using Compose/XML for that screen — see
+GPU profiling, consider using Compose/XML for that screen �?" see
 [migration.md](migration.md). The framework supports a mixed app; it does not
 claim to beat the platform toolkit at its own job.
+

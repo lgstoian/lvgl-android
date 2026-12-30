@@ -33,6 +33,15 @@ open class LvglSurfaceViewWithGestures @JvmOverloads constructor(
         // LVGL, so calling super.onTouchEvent() here would double-send every
         // touch (widgets saw each press twice).
         lastGestureResult = inputProcessor.processMotionEvent(event)
+        // performClick() on the base class reports the tap to accessibility and
+        // to click listeners; it does not re-enter the LVGL touch path.
+        if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+        return true
+    }
+
+    /** Reports a tap to accessibility and to click listeners. */
+    override fun performClick(): Boolean {
+        super.performClick()
         return true
     }
 

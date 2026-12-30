@@ -416,12 +416,8 @@ object LvglDeviceInfo {
 
     /** Bluetooth adapter state; transient turning-on/off states stay unknown. */
     private fun bluetoothState(context: Context): String = safeFact("Bluetooth") {
-        val adapter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-        } else {
-            @Suppress("DEPRECATION")
-            BluetoothAdapter.getDefaultAdapter()
-        } ?: return@safeFact UNKNOWN
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            ?: return@safeFact UNKNOWN
         when (adapter.state) {
             BluetoothAdapter.STATE_ON -> "on"
             BluetoothAdapter.STATE_OFF -> "off"
