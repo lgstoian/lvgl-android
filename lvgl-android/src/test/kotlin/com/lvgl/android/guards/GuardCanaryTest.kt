@@ -411,6 +411,13 @@ class GuardCanaryTest {
 
     // ---- fail-closed wiring canaries ---------------------------------------
 
+    /** The sample app's Play surface, shared by the Play canaries. */
+    private val playModule = GuardRules.PlayModule(
+        allowedPermissions = setOf("android.permission.CAMERA"),
+        requiredActivityFile = "app/src/main/java/com/lvgl/sample/LicensesActivity.kt",
+        requiredFiles = listOf("PRIVACY.md", "docs/play-store.md"),
+    )
+
     private data class PlayFixture(
         val build: String,
         val manifest: String,
@@ -491,7 +498,7 @@ class GuardCanaryTest {
             files = clean.files + ("app/src/main/res/xml/locales_config.xml" to ""),
         )
         val hits = GuardRules.detectPlayComplianceViolations(
-            broken.build, broken.manifest, broken.strings, broken.files
+            playModule, broken.build, broken.manifest, broken.strings, broken.files
         )
         listOf(
             "targetSdk", "64-bit ABI", "isMinifyEnabled", "enableOnBackInvokedCallback",
@@ -508,6 +515,7 @@ class GuardCanaryTest {
     fun playComplianceDetectorCatchesWrongActivityExportedValues() {
         val clean = cleanPlayFixture()
         val noFilterExported = GuardRules.detectPlayComplianceViolations(
+            playModule,
             clean.build,
             clean.manifest.replace(
                 "android:name=\".FooActivity\" android:exported=\"false\"",
@@ -524,6 +532,7 @@ class GuardCanaryTest {
         )
 
         val filterNotExported = GuardRules.detectPlayComplianceViolations(
+            playModule,
             clean.build,
             clean.manifest.replace(
                 "android:name=\".MainActivity\" android:exported=\"true\"",
@@ -540,11 +549,97 @@ class GuardCanaryTest {
         )
     }
 
+    // ---- app screen id registry -------------------------------------------
+
+    @Test
+    fun duplicateAppScreenIdsAreDetected() {
+        val twoScreens = listOf(
+            "DrawingSampleScreen.kt" to "object DrawingSampleScreen { const val SCREEN_ID = 1001 }",
+            "LicensesActivity.kt" to "class LicensesActivity { companion object { const val SCREEN_ID = 1001 } }",
+        )
+        val hits = GuardRules.detectDuplicateAppScreenIds(twoScreens)
+        assertTrue(
+            "Canary failed: two screens sharing one app screen id must be caught",
+            hits.isNotEmpty() && hits.all { "1001" in it.reason },
+        )
+
+        val distinct = listOf(
+            "DrawingSampleScreen.kt" to "const val SCREEN_ID = 1003",
+            "LicensesActivity.kt" to "const val SCREEN_ID = 1001",
+            "HybridSampleActivity.kt" to "const val SCREEN_INTRO = 1002\nconst val SCREEN_CONTROLS = 1006",
+        )
+        assertTrue(
+            "Canary failed: distinct app screen ids must pass",
+            GuardRules.detectDuplicateAppScreenIds(distinct).isEmpty(),
+        )
+
+        val builtIns = listOf(
+            "WidgetShowcaseActivity.kt" to "setLvglScreen(1)",
+            "LayoutShowcaseActivity.kt" to "setLvglScreen(2)",
+        )
+        assertTrue(
+            "Canary failed: built-in screens below 1000 are not app screens",
+            GuardRules.detectDuplicateAppScreenIds(builtIns).isEmpty(),
+        )
+
+        val commented = listOf(
+            "A.kt" to "// const val SCREEN_ID = 1001",
+            "B.kt" to "const val SCREEN_ID = 1001",
+        )
+        assertTrue(
+            "Canary failed: a commented-out declaration must not count",
+            GuardRules.detectDuplicateAppScreenIds(commented).isEmpty(),
+        )
+    }
+
+    @Test
+    fun playModulePrefixScopesEveryPath() {
+        val clean = cleanPlayFixture()
+        val module = playModule.copy(prefix = "template/")
+        val prefixed = clean.files.entries.associate { (path, text) -> "template/" + path to text }
+        val ok = GuardRules.detectPlayComplianceViolations(
+            module, clean.build, clean.manifest, clean.strings, prefixed
+        )
+        assertTrue(
+            "Canary failed: a prefixed clean module must pass:\n" +
+                ok.joinToString("\n") { it.reason },
+            ok.isEmpty(),
+        )
+
+        /* The same files under the unprefixed paths must not satisfy a
+         * prefixed module: otherwise the prefix is decorative and the template
+         * gate would pass on the sample app's files. */
+        val unprefixed = GuardRules.detectPlayComplianceViolations(
+            module, clean.build, clean.manifest, clean.strings, clean.files
+        )
+        assertTrue(
+            "Canary failed: a prefixed module must not read the app's files",
+            unprefixed.any { "backup_rules.xml" in it.reason },
+        )
+    }
+
+    @Test
+    fun playModuleReportsUnexpectedAndMissingPermissions() {
+        val clean = cleanPlayFixture()
+        val hits = GuardRules.detectPlayComplianceViolations(
+            playModule.copy(allowedPermissions = setOf("android.permission.INTERNET")),
+            clean.build, clean.manifest, clean.strings, clean.files
+        )
+        assertTrue(
+            "Canary failed: an extra permission must be reported",
+            hits.any { "unexpected android.permission.CAMERA" in it.reason },
+        )
+        assertTrue(
+            "Canary failed: a missing allowed permission must be reported",
+            hits.any { "missing android.permission.INTERNET" in it.reason },
+        )
+    }
+
     @Test
     fun playComplianceDetectorIgnoresCleanFixture() {
         val clean = cleanPlayFixture()
         val hits = GuardRules.detectPlayComplianceViolations(
-            clean.build, clean.manifest, clean.strings, clean.files
+            playModule, clean.build, clean.manifest, clean.strings, clean.files
         )
         assertTrue(
             "Canary failed: clean Play fixture must pass:\n" + hits.joinToString("\n") { it.reason },

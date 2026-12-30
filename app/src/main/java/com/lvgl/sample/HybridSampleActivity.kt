@@ -330,9 +330,11 @@ class HybridSampleActivity : AppCompatActivity(), MaterialTheme.OnThemeChangedLi
         private const val TAG = "HybridSample"
 
         /** App-defined screen ids; built-in screens occupy 0..7, other app
-         *  screens use 1000 (App Demo), 1001 (Licenses) and 1100 (IME). */
+         *  screens use 1000 (App Demo), 1001 (Licenses), 1003 (Drawing), 1004 (Full
+ *  bleed), 1002/1006 (this activity's two screens) and 1100 (IME). */
+
         const val SCREEN_INTRO = 1002
-        const val SCREEN_CONTROLS = 1003
+        const val SCREEN_CONTROLS = 1006
 
         private const val ID_STATUS = "status"
         private const val ID_LVGL_TAP = "tap"

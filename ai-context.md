@@ -1166,3 +1166,139 @@ scale changes. No busy loop, no `wait()` without a deadline, no device access.
 setting was read — a flake then becomes an ANR instead of a fallback value.
 
 
+
+## v1.4.3 - Template Play Readiness & Refresh Requests
+
+### SurfaceHolder Has No `setFrameRate`
+
+**Problem**: `holder.setFrameRate(...)` does not compile (unresolved reference),
+even though the platform API name is the same one in every blog post.
+
+**Root Cause**: `setFrameRate(float, int)` is a method of `android.view.Surface`,
+not of `SurfaceHolder`. The holder only exposes the surface.
+
+**Fix**: call `holder.surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)`
+on API 30+, only while `surface.isValid`. Keep the requested rate as a field and
+re-apply it in `surfaceCreated()`: a recreated surface starts at the platform
+default.
+
+**Trap**: do not call it from `surfaceChanged()` only - a surface recreated after a
+configuration change would lose the vote and silently drop to 60 Hz.
+
+### A ROM May Accept a Refresh Request and Drop It
+
+**Problem**: `LvglGameActivity` requested the panel's 120 Hz mode and the
+render loop stayed at 60 (`pacing: ... interval=16.67ms`).
+
+**Root Cause**: `preferredDisplayModeId` changes the *display* mode, and the
+compositor keeps its own vote for the rendering layer; a vendor refresh-rate
+controller can then return to 60 Hz. On the Z2465N (Unisoc/ZTE) that controller
+keeps `ScreenRefreshRateController_resultFps=60`,
+`ro.surface_flinger.game_default_frame_rate_override=60`, and refuses the
+package: `cmd game mode performance com.lvgl.sample` answers *"not supported"*.
+`cmd display set-user-preferred-display-mode 1080 2392 120` fails inside the
+vendor's shell command with a `SecurityException`.
+
+**Fix**: request the rate twice - the display mode on the window and
+`Surface.setFrameRate` on the rendering surface - re-issue both on `onResume()`,
+and log both (`LvglGame`, `LvglSurfaceView`). `LvglMotionConfig` then reports and
+pushes the rate the panel actually runs at.
+
+**Trap**: a panel that *supports* 120 Hz does not run at 120 Hz. Never report a
+refresh-rate number that `dumpsys display` did not show; the observer following a
+mode change (60 -> 120 -> 60) proves the listener, not sustained 120 fps.
+
+### The Play Gate Is Per Module
+
+**Problem**: `template/` was not checked by any Play rule, and the permission set
+was hardcoded to `CAMERA` in the detector, so an app needing `INTERNET` could
+not reuse the gate.
+
+**Root Cause**: the detector took raw file texts for one app and used the
+sample's paths and permission list.
+
+**Fix**: `GuardRules.detectPlayComplianceViolations(module, ...)` takes a
+`PlayModule(prefix, allowedPermissions, requireLauncherQueries, launcherActivity,
+requiredActivityFile, requiredFiles)`. `PlayComplianceGuardTest` covers the
+sample (`prefix = ""`), `TemplatePlayComplianceGuardTest` covers `template/` with
+an empty permission set. `tools/verify.ps1` builds the template as a release.
+
+**Trap**: never fork the detector for a second module, and never add a permission
+to `allowedPermissions` without a line in that module's manifest and privacy
+policy. The prefix is real: a canary proves a prefixed module cannot read the
+sample app's files. [BC-043]
+
+### A Dynamic Palette Cannot Reuse the Baseline On-Colour
+
+**Problem**: on a wallpaper-derived brown accent, a checked switch drew a
+dark-violet thumb and an unchecked switch looked selected.
+
+**Root Cause**: `MaterialPalette.dynamic()` kept the baseline scheme's
+`onPrimary` (`0xFF381E72`) and assigned `system_accent3_500` to
+`surfaceVariant`. Both are violet-saturated values that have nothing to do with
+the wallpaper.
+
+**Fix**: `contrastingInk(background)` picks near-black or near-white by WCAG
+relative luminance for every on-role, and `surfaceVariant` is a 12-18% tint of
+the surface. `MaterialPaletteTest` asserts a >= 4.5:1 ratio for six accents.
+
+**Trap**: never hardcode an on-colour for a dynamic palette; the accent changes
+with the wallpaper. If a control's label disappears, compare it with the actual
+background luminance, not the role name. [BC-045]
+
+### A Request Before the Native Handle Exists Was Dropped
+
+**Problem**: a screen opened on a cold start showed the built-in dashboard
+instead of the activity's own screen; a warm navigation was always correct.
+
+**Root Cause**: `LvglActivity.onCreateLvgl()` runs before the first surface, so
+`nativeCreate()` has not returned a handle yet. `LvglEngine.setScreen()` (and
+`setStatusText`/`setBatteryLevel`) returned early when `nativeHandle == 0L`, and
+the native cache that is supposed to remember the request never saw it. The
+resumed activity then built `SCREEN_HOME`.
+
+**Fix**: the engine keeps `@Volatile` pending values and applies them in
+`initialize()` after the app screens are registered; `shutdown()` clears them.
+The device walk force-stops between screens, so every launch is a cold start and
+the walk asserts the native `screen transition id=<expected>` line.
+
+**Trap**: any `if (nativeHandle != 0L)` early return is a candidate for a cold-
+start bug. Cache first, forward when possible. [BC-046]
+
+### Two App Screens Must Not Share One Screen Id
+
+**Problem**: the drawing screen and the licences screen both used `SCREEN_ID =
+1001`, and the Hybrid activity's second screen used 1003 (the drawing route).
+
+**Root Cause**: `LvglUi.registerScreen()` is process-wide, keyed by id. The second
+registration replaced the first tree, and `unregisterScreen()` from one activity
+removed the other's screen. A walk then failed with "the display never built
+screen 1003" while the resumed activity was the drawing screen - it had built
+1001.
+
+**Fix**: one id per app screen (1000 App Demo, 1001 Licenses, 1002/1006 Hybrid,
+1003 Drawing, 1004 Full bleed, 1100 IME), enforced by `AppScreenIdGuardTest`,
+which scans for duplicate `SCREEN_ID`/`SCREEN_*` constants >= 1000.
+
+**Trap**: when a resumed activity shows another screen's content, check for a
+duplicate app screen id before touching the display code. [BC-047]
+
+### A Surface-Size Rebuild Used the Previous Screen
+
+**Problem**: a cold start sometimes showed the previous screen; 4 of 6 launches
+of the showcase/demo screens were wrong on a 1080x2392 device.
+
+**Root Cause**: hiding the status bar after launch grows the SurfaceView
+(2216 -> 2392 px). That takes the size-change path in `nativeInitDisplay()`, which
+stops the render thread, clears the task queue (dropping the queued rebuild for
+the requested screen) and rebuilds from `pendingScreenId` - but `rebuild_screen()`
+had already reset it to -1 after the first build, so the rebuild used
+`currentScreenId`: the previous screen.
+
+**Fix**: clear `pendingScreenId` only when the build satisfied it. The request
+then survives the size change and the rebuild builds it. Verified with 20 cold
+starts across five screens (all correct).
+
+**Trap**: a screen request that only lives in the render task queue is lost on
+every display rebuild. [BC-048]
+

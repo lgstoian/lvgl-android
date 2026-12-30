@@ -55,6 +55,16 @@ abstract class LvglActivity : AppCompatActivity(),
     DisplayMetricsManager.OnDisplayMetricsChangedListener {
 
     private var lvglView: LvglSurfaceView? = null
+
+    /**
+     * The surface this activity owns, or null before super.onCreate() has
+     * built it. Subclasses use it for surface-level requests the window
+     * cannot express, e.g. the rendering frame rate
+     * (LvglSurfaceView.setPreferredFrameRate).
+     */
+    protected val lvglSurfaceView: LvglSurfaceView?
+        get() = lvglView
+
     private val displayMetrics = DisplayMetricsManager(this)
 
     /**

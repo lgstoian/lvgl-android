@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-30
+
+The release that finishes what 1.4.2 left open: the shipped template is now
+Play-ready and held to the same gate as the sample app, a consumer app can reuse
+that gate with its own permission set, `java.time` works on API 24-25, and the
+high-refresh path that could not be verified in 1.4.2 is now observable on a
+120 Hz-capable panel - including the finding that the ROM, not the app, keeps the
+panel at 60 Hz. VersionCode 11.
+
+### Changed
+
+- **The Play gate is per module.** `GuardRules.detectPlayComplianceViolations()`
+  takes a `PlayModule(prefix, allowedPermissions, requireLauncherQueries,
+  launcherActivity, requiredActivityFile, requiredFiles)` instead of hardcoding
+  the sample app's paths and `CAMERA`. `PlayComplianceGuardTest` covers the
+  sample, `TemplatePlayComplianceGuardTest` covers `template/` with no
+  permissions. [BC-043]
+- **`tools/verify.ps1` builds the template as a release** (`-p template
+  :app:assembleRelease`). That is the only proof that the library's consumer
+  ProGuard rules keep the JNI bridge in a new app and that the template's
+  signing/minify setup works.
+- **`LvglGameActivity` asks for the rate twice.** The window's
+  `preferredDisplayModeId` is joined by a `Surface.setFrameRate` vote on the
+  rendering layer, re-issued on `onResume()` and after a surface recreation, with
+  both requests logged. [BC-044]
+
+### Added
+
+- **The template is Play-ready**: backup and data-extraction rules, a
+  `locales_config.xml` referenced by `android:localeConfig`, an in-app licences
+  screen reachable from the home screen, `PRIVACY.md` (to host), R8 + resource
+  shrinking with a `proguard-rules.pro`, and the same optional release-signing
+  configuration as the sample app.
+- **Core-library desugaring in the template**, so `java.time` and the other
+  desugared APIs work on API 24-25 instead of crashing below API 26.
+- **`LvglSurfaceView.setPreferredFrameRate(hz)`** (API 30+) and a
+  `LvglActivity.lvglSurfaceView` accessor, so a host that renders continuously
+  can vote for its rate without a game activity.
+- **Refresh-rate diagnostics.** `LvglGame` logs the display-mode request and
+  `LvglSurfaceView` logs the surface vote, because a ROM can accept a request and
+  drop it: without the lines, "never asked" and "asked and refused" look the
+  same.
+
+### Fixed
+
+- **A cold start could show the home screen instead of the app's screen.**
+  `LvglActivity` sets its screen in `onCreateLvgl()`, which runs before the first
+  surface creates the display and therefore before `nativeCreate()` has returned a
+  handle. The Kotlin engine dropped those requests, so whether the app showed its
+  own screen depended on whether the surface happened to exist first. The screen,
+  the status text and the battery level are now cached and applied by
+  `initialize()`; the walk (which force-stops between screens) exercises every
+  launch as a cold start. [BC-046]
+- **A cold start could revert to the previous screen when the surface resized.**
+  Hiding the status bar after launch grows the SurfaceView (2216 -> 2392 px),
+  which takes the display-rebuild path: it stops the render thread, clears the
+  task queue and rebuilds. That rebuild fell back to the previously built screen
+  because the pending request had already been consumed, so 4 of 6 cold starts
+  showed the dashboard instead of the requested screen. The pending request now
+  survives until a build satisfies it; 20 of 20 cold starts across five screens
+  were correct on the 1080x2392 device. [BC-048]
+- **Two app screens shared one screen id.** The drawing screen and the licences
+  screen were both 1001, so `LvglUi.registerScreen()` replaced one tree with the
+  other and a back navigation unregistered the other screen; the Hybrid
+  activity's second screen used 1003, the id the drawing screen is reached with.
+  The ids are now AppDemo 1000, Licenses 1001, Hybrid 1002/1006, Drawing 1003 and
+  Full bleed 1004, and `AppScreenIdGuardTest` fails on any future duplicate.
+  [BC-047]
+- **Dynamic on-colours followed the baseline violet, not the wallpaper.** A
+  checked switch drew a dark-violet thumb on the brown/orange track of the
+  dynamic palette, and an unchecked switch looked selected because the raw
+  system accent was used as `surfaceVariant`. The on-colours are now derived
+  from the actual accent (WCAG contrast, near-black or near-white) and the
+  surface variant is a 12-18% tint of the surface. `MaterialPaletteTest` pins a
+  >= 4.5:1 ratio for six accents. [BC-045]
+- **The refresh vote was attached to the wrong object.** `SurfaceHolder` has no
+  `setFrameRate` (it is `Surface.setFrameRate`), and a vote placed only in
+  `surfaceChanged()` is lost when the surface is recreated.
+
 ## [1.4.2] - 2026-12-30
 
 A release-engineering and evidence release. No new API. It makes the release

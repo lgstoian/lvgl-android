@@ -30,7 +30,7 @@ import kotlin.math.sin
 object DrawingSampleScreen {
 
     /** App screen id; the built-in screens occupy `0..7`. */
-    const val SCREEN_ID = 1001
+    const val SCREEN_ID = 1003
 
     /** The rotating hand; [com.lvgl.android.engine.LvglEngine.setFrameCallback]
      * drives its `rotationDeg`. */

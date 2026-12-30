@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.4.2. This page explains how to measure LVGL rendering with
+> Applies to v1.4.3. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. Section 2 records a **measured** run on two physical
 > devices; no emulator or estimated figure is presented as a result.
@@ -108,7 +108,35 @@ of the run: the first frame after `start()` is a warm-up and is excluded, and a
 gap of a second or more is reported as a **stall** instead of a frame time, so
 a screen build or a cold start cannot inflate the average.
 
-### v1.4.2 — F22Pro (arm64-v8a, Android 14 / API 34, 640x960 @ 240 dpi, 60 Hz)
+### v1.4.3 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi, 60 Hz)
+
+45 s per screen, release APK, monitor warm-up excluded. The panel supports 90/120
+Hz but this ROM keeps it at 60 (see the refresh-rate section below).
+
+| Screen | FPS | Frame time avg / min / max (ms) | Stalls | Notes |
+| --- | --- | --- | --- | --- |
+| Dashboard (0) | 58 | 16 / 1 / 44 | 0 | 3475 frames in 60 s |
+| App Demo (1000) | 58 | 16 / 0 / 44 | 0 | Kotlin DSL + drawing |
+| Drawing (1003) | 59 | 16 / 6 / 34 | 0 | Frame callback + 1 Hz readout |
+| Full bleed (1004) | 60 | 16 / 14 / 19 | 0 | No chrome, flat canvas |
+| Game sample (5) | 58 | 16 / 14 / 43 | 0 | `targetFps` = 60 |
+
+### v1.4.3 - F22Pro (arm64-v8a, Android 14 / API 34, 640x960 @ 240 dpi, 60 Hz)
+
+45 s per screen, release APK, monitor warm-up excluded.
+
+| Screen | FPS | Frame time avg / min / max (ms) | Stalls | Notes |
+| --- | --- | --- | --- | --- |
+| Dashboard (0) | 60 | 16 / 6 / 60 | 0 | 3540 frames in 60 s |
+| App Demo (1000) | 60 | 16 / 6 / 26 | 0 | |
+| Drawing (1003) | 59 | 16 / 13 / 38 | 0 | Frame callback + 1 Hz readout |
+| Full bleed (1004) | 60 | 16 / 2 / 31 | 0 | |
+| Game sample (5) | 60 | 16 / 6 / 26 | 0 | `targetFps` = 60 |
+
+The two devices agree at ~16 ms per frame with zero stalls. The 60 ms maximum on
+the F22Pro dashboard is one startup exception after the first measured window,
+not a steady-state frame.
+### v1.4.2 - F22Pro (arm64-v8a, Android 14 / API 34, 640x960 @ 240 dpi, 60 Hz)
 
 | Screen | FPS | Frame time avg / min / max (ms) | Stalls | Notes |
 | --- | --- | --- | --- | --- |
@@ -118,7 +146,42 @@ a screen build or a cold start cannot inflate the average.
 | Full bleed (1004) | 60 | 16 / 15 / 53 | 0 | |
 | Game sample (5) | 60 | 16 / 2 / 30 | 0 | `targetFps` = 60 |
 
-### v1.4.1 — Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi, 60 Hz)
+### Refresh-rate request on a 120 Hz-capable panel (v1.4.3)
+
+A panel that *supports* 90/120 Hz is not the same as a panel that runs at that
+rate, and the difference matters for every number above. This is what the
+Z2465N (Android 16 / API 36, 1080x2392 @ 480 dpi) actually does:
+
+| Step | Observation |
+| --- | --- |
+| Panel capability | `dumpsys display`: modes 60.0 / 90.0 / 120.00001 Hz, active mode 60.0 |
+| App request | `LvglGame`: `refresh request: display mode 2 at 120.00001Hz` and `LvglSurfaceView`: `surface frame rate request: 120.00001Hz` |
+| What the panel does | `Display.getRefreshRate()` reported **120.00001 Hz** for one re-poll (`LvglMotionConfig: ... refreshHz=120.00001 frameInterval=8.333333ms`, `LVGLPort: ROM motion received: ... refresh=120.0Hz interval=8.33ms`), then returned to 60.0 Hz within ~0.4 s |
+| Sustained rate | 60 Hz: `dumpsys display` keeps `mActiveRenderFrameRate=60.0` and the render loop keeps `pacing: ... interval=16.67ms` |
+
+Why the ROM refuses is visible on the device, not in this framework:
+
+- `ro.surface_flinger.game_default_frame_rate_override=60` and
+  `persist.sys.game.super.enable=0` cap a game's default frame rate.
+- `settings get global ScreenRefreshRateController_resultFps` stays `60`; the
+  vendor controller is the one deciding.
+- `cmd game mode performance com.lvgl.sample` answers *"not supported by
+  com.lvgl.sample"*: the vendor whitelist does not contain the sample.
+- `cmd display set-user-preferred-display-mode 1080 2392 120` fails with a
+  `SecurityException` inside the vendor's `UnisocDisplayManagerShellCommand`,
+  so the mode cannot be forced from the shell either.
+
+What this proves, and what it does not:
+
+- **Proven:** `LvglMotionConfig`'s display listener follows a real rate change
+  (60 -> 120 -> 60) and pushes the matching frame interval to native, so the
+  scroll/throw math is re-based on the actual panel rate. Before v1.4.2 nothing
+  re-polled on a mode change.
+- **Not proven:** sustained 120 fps rendering. No 120 fps number appears in the
+  tables, because none was measured. A device whose ROM honours the request
+  (or that whitelists the app for high refresh) is expected to run the render
+  loop at `interval=8.33ms`; that remains unmeasured here. [BC-044]
+### v1.4.1 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi, 60 Hz)
 
 | Screen | FPS | Frame time avg / min / max (ms) | Notes |
 | --- | --- | --- | --- |

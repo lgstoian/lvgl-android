@@ -63,6 +63,12 @@ jobs:
       # A green assembleRelease does not prove the Play artifact builds.
       run: ./gradlew bundleRelease -Plvgl.bundleNoSplits=true --no-daemon --stacktrace
 
+    - name: Build the template as a release
+      # The shipped template is a real consumer of the library: this is the only
+      # step that proves a new app's R8 build keeps the JNI bridge, and that the
+      # template's own minify/signing/desugaring setup works. [BC-043]
+      run: ./gradlew -p template :app:assembleRelease --no-daemon --stacktrace
+
     - name: Report APK size
       run: pwsh ./tools/size-report.ps1
 

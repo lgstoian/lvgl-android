@@ -24,6 +24,8 @@ import com.lvgl.android.annotations.SourceComments
  * @guard-rule rule=demo-ui-single-source test=HardRuleGuardTest
  * @guard-rule rule=dynamic-harness-crash-detection test=DynamicHarnessGuardTest
  * @guard-rule rule=play-compliance test=PlayComplianceGuardTest
+ * @guard-rule rule=app-screen-ids test=AppScreenIdGuardTest
+ * @guard-rule rule=play-compliance-template test=TemplatePlayComplianceGuardTest
  * @guard-rule rule=wired-motion-config test=V130GuardTest
  * @guard-rule rule=wired-native-motion-setter test=V130GuardTest
  * @guard-rule rule=wired-scroll-throw test=V130GuardTest
@@ -43,6 +45,8 @@ object GuardRules {
         "guard-canary",
         "layout-lint",
         "play-compliance",
+        "play-compliance-template",
+        "app-screen-ids",
         "dynamic-harness-crash-detection",
         "release-workflow",
         "wired-multiwindow-pip",
@@ -146,6 +150,42 @@ object GuardRules {
         }
 
     /**
+     * App-screen ids are a process-wide registry (com.lvgl.android.ui.LvglUi):
+     * two screens that declare the same id replace each other's tree, and a
+     * back navigation from one unregisters the other. The sample shipped
+     * exactly that bug (Drawing and Licenses both 1001, and the Hybrid
+     * activity's second screen also 1001), so the ids are checked as a set.
+     *
+     * Only constants at or above 1000 (APP_SCREEN_BASE) are considered;
+     * built-in screens below 1000 are not app screens.
+     *
+     * @breadcrumb BC-047
+     */
+    fun detectDuplicateAppScreenIds(sources: List<Pair<String, String>>): List<Violation> {
+        val declared = mutableMapOf<Int, MutableList<String>>()
+        sources.forEach { (name, content) ->
+            APP_SCREEN_ID.findAll(SourceComments.stripComments(content)).forEach { match ->
+                val id = match.groupValues[1].toIntOrNull() ?: return@forEach
+                declared.getOrPut(id) { mutableListOf() }.add(name)
+            }
+        }
+        return declared
+            .filterValues { it.size > 1 }
+            .flatMap { (id, files) ->
+                files.sorted().map { file ->
+                    Violation(
+                        file = file,
+                        line = 0,
+                        text = "SCREEN_ID = $id",
+                        reason = "app screen id $id is declared by more than one screen (" +
+                            files.sorted().joinToString() + "); the registry is process-wide, so one screen replaces the other",
+                    )
+                }
+            }
+            .sortedBy { it.file }
+    }
+
+    /**
      * Detect duplicated screen builders: every builder declared in demo_ui.h
      * must be implemented in demo_ui.cpp or demo_showcase.cpp, and the port
      * must not create LVGL objects itself (no duplication hard rule, BC-016).
@@ -229,20 +269,45 @@ object GuardRules {
     }
 
     /**
+     * One Android module's Play surface. Every path the detector checks is
+     * relative to [prefix] ("" for the sample app, "template/" for the shipped
+     * template), and the permission set is declared instead of hardcoded, so a
+     * consumer app with different permissions reuses the same gate.
+     *
+     * @breadcrumb BC-043
+     */
+    data class PlayModule(
+        val prefix: String = "",
+        val allowedPermissions: Set<String> = emptySet(),
+        /** Whether the manifest must declare the launcher <queries> block. */
+        val requireLauncherQueries: Boolean = true,
+        /** The activity that must declare MAIN/LAUNCHER. */
+        val launcherActivity: String = "MainActivity",
+        /** Non-exported activity the manifest must declare, e.g. licences. */
+        val requiredActivityFile: String = "",
+        /** Files that must exist and be non-empty, relative to [prefix]. */
+        val requiredFiles: List<String> = emptyList(),
+    ) {
+        /** Repository path for a module-relative path. */
+        fun path(relative: String): String = prefix + relative
+    }
+
+    /**
      * Pure Google Play compliance detection. Missing files are represented by
      * absent keys (or blank values) in [repoFiles], so a broken checkout cannot
      * read as compliant. Attribute values, permission sets and XML elements are
      * parsed; a substring mention is never enough.
      */
     fun detectPlayComplianceViolations(
+        module: PlayModule,
         appBuildText: String,
         manifestText: String,
         stringsText: String,
         repoFiles: Map<String, String>
     ): List<Violation> {
         val out = mutableListOf<Violation>()
-        val manifestFile = "app/src/main/AndroidManifest.xml"
-        val buildFile = "app/build.gradle.kts"
+        val manifestFile = module.path("app/src/main/AndroidManifest.xml")
+        val buildFile = module.path("app/build.gradle.kts")
 
         val target = TARGET_SDK.find(appBuildText)?.groupValues?.get(1)?.toIntOrNull()
         when {
@@ -279,19 +344,23 @@ object GuardRules {
         }
 
         val permissions = USES_PERMISSION.findAll(manifestText).map { it.groupValues[1] }.toList()
-        if (permissions != listOf("android.permission.CAMERA")) {
+        val unexpected = permissions.filterNot { it in module.allowedPermissions }.distinct()
+        val missing = module.allowedPermissions - permissions.toSet()
+        if (unexpected.isNotEmpty() || missing.isNotEmpty()) {
             out.add(
                 playViolation(
                     manifestFile,
-                    "the app must request only android.permission.CAMERA (found ${permissions.joinToString()})"
+                    "permissions must be exactly [${module.allowedPermissions.sorted().joinToString()}] " +
+                        "(unexpected ${unexpected.joinToString().ifEmpty { "none" }}, " +
+                        "missing ${missing.sorted().joinToString().ifEmpty { "none" }})"
                 )
             )
         }
 
         val queries = QUERIES_BLOCK.find(manifestText)?.value
-        if (queries == null) {
+        if (module.requireLauncherQueries && queries == null) {
             out.add(playViolation(manifestFile, "<queries> is required by the launcher sample"))
-        } else {
+        } else if (queries != null) {
             listOf("android.intent.action.MAIN", "android.intent.category.LAUNCHER").forEach { name ->
                 if (name !in queries) out.add(playViolation(manifestFile, "<queries> must declare $name", name))
             }
@@ -299,13 +368,13 @@ object GuardRules {
 
         val activities = ACTIVITY_BLOCK.findAll(manifestText).map { it.value }.toList()
         if (activities.isEmpty()) out.add(playViolation(manifestFile, "manifest declares no activities"))
-        val mainActivity = activities.firstOrNull { "MainActivity" in it }
-        if (mainActivity == null) {
-            out.add(playViolation(manifestFile, "MainActivity must be declared"))
+        val launcher = activities.firstOrNull { module.launcherActivity in it }
+        if (launcher == null) {
+            out.add(playViolation(manifestFile, "${module.launcherActivity} must be declared"))
         } else {
             listOf("android.intent.action.MAIN", "android.intent.category.LAUNCHER").forEach { name ->
-                if (name !in mainActivity) {
-                    out.add(playViolation(manifestFile, "MainActivity must declare $name", name))
+                if (name !in launcher) {
+                    out.add(playViolation(manifestFile, "${module.launcherActivity} must declare $name", name))
                 }
             }
         }
@@ -324,10 +393,10 @@ object GuardRules {
         }
 
         mapOf(
-            "app/src/main/res/xml/backup_rules.xml" to listOf("<full-backup-content", "<exclude"),
-            "app/src/main/res/xml/data_extraction_rules.xml" to
+            module.path("app/src/main/res/xml/backup_rules.xml") to listOf("<full-backup-content", "<exclude"),
+            module.path("app/src/main/res/xml/data_extraction_rules.xml") to
                 listOf("<data-extraction-rules", "<cloud-backup", "<device-transfer", "<exclude"),
-            "app/src/main/res/xml/locales_config.xml" to
+            module.path("app/src/main/res/xml/locales_config.xml") to
                 listOf("<locale-config", "<locale ", "android:name=\"en\""),
         ).forEach { (path, elements) ->
             val xml = repoFiles[path] ?: ""
@@ -339,17 +408,20 @@ object GuardRules {
                 }
             }
         }
-        listOf("PRIVACY.md", "docs/play-store.md").forEach { path ->
+        module.requiredFiles.map { module.path(it) }.forEach { path ->
             if (repoFiles[path].isNullOrBlank()) {
                 out.add(playViolation(path, "$path must exist and be non-empty"))
             }
         }
+        val stringsPath = module.path("app/src/main/res/values/strings.xml")
         if (!LICENSES_TEXT.containsMatchIn(stringsText)) {
-            out.add(playViolation("app/src/main/res/values/strings.xml", "licenses_text must exist"))
+            out.add(playViolation(stringsPath, "licenses_text must exist"))
         }
-        val licensesActivity = "app/src/main/java/com/lvgl/sample/LicensesActivity.kt"
-        if (repoFiles[licensesActivity].isNullOrBlank()) {
-            out.add(playViolation(licensesActivity, "LicensesActivity must exist"))
+        if (module.requiredActivityFile.isNotEmpty()) {
+            val required = module.path(module.requiredActivityFile)
+            if (repoFiles[required].isNullOrBlank()) {
+                out.add(playViolation(required, "${module.requiredActivityFile.substringAfterLast('/')} must exist"))
+            }
         }
         return out
     }
@@ -1065,6 +1137,10 @@ object GuardRules {
     private val UI_EVENT_LISTENER = Regex("""cb->event\b""")
 
     private val SET_CONTENT_VIEW = Regex("""\bsetContentView\s*\(""")
+
+    /** A declaration of an app-screen id (>= 1000). */
+    private val APP_SCREEN_ID =
+        Regex("""(?i)\b(?:SCREEN_ID|SCREEN_[A-Z_]+)\s*=\s*(\d{4,})\b""")
 
     /** Declares a subclass of LvglActivity (or of another Lvgl*Activity). */
     private val LVGL_ACTIVITY_SUBCLASS = Regex(""":\s*Lvgl\w*Activity\s*\(""")

@@ -16,9 +16,9 @@ Largest entries of the universal APK:
 
 | Entry | Bytes |
 | --- | --- |
-| lib/x86_64/liblvgl_android.so | 2,123,160 |
-| lib/arm64-v8a/liblvgl_android.so | 2,094,936 |
-| classes.dex | 780,340 |
+| lib/x86_64/liblvgl_android.so | 2,123,176 |
+| lib/arm64-v8a/liblvgl_android.so | 2,094,952 |
+| classes.dex | 782,016 |
 | resources.arsc | 106,608 |
 | kotlin/kotlin.kotlin_builtins | 18,640 |
 | AndroidManifest.xml | 7,872 |

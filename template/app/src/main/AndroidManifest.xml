@@ -8,13 +8,25 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Touch is the primary input, but the framework also supports D-pad and
+         keyboard (launcher, IME, games). required="false" keeps the app
+         installable on devices that report no touchscreen; set it to true if
+         touch is genuinely mandatory. -->
     <uses-feature
         android:name="android.hardware.touchscreen"
-        android:required="true" />
+        android:required="false" />
+
+    <!-- Request only the permissions the app needs. Every permission is
+         user-visible on the Play listing and in the data safety form. -->
 
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:enableOnBackInvokedCallback="true"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.LvglApp">
 
@@ -27,6 +39,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Not a launcher entry point: opened from the home screen, so it is
+             not exported. Play flags exported activities that need no filter. -->
+        <activity
+            android:name=".LicensesActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density" />
 
     </application>
 

@@ -6,17 +6,25 @@
 package com.lvgl.android.game
 
 import android.os.Bundle
-import android.view.WindowManager
+import android.util.Log
 import com.lvgl.android.activity.LvglActivity
+
+/** Log tag: file-level so it does not become part of the public API. */
+private const val TAG = "LvglGame"
 
 /**
  * Base activity for game-style LVGL apps that drive their own frame loop.
  *
- * Sets the window to the highest refresh rate available at the current
- * resolution on Android 11+, and applies the immersive mode inherited from
+ * Requests the highest refresh rate available at the current resolution on
+ * Android 11+, both as a display mode on the window and as a frame-rate vote on
+ * the rendering surface, and applies the immersive mode inherited from
  * [LvglActivity]. Subclasses implement [onGameLoop] and call it from their own
  * loop (for example a `Handler.postDelayed` cycle) rather than relying on the
  * LVGL render thread.
+ *
+ * The request is advisory: the display's own refresh-rate controller decides
+ * what the panel runs at, and [com.lvgl.android.motion.LvglMotionConfig] reports
+ * the rate it actually chose.
  */
 abstract class LvglGameActivity : LvglActivity() {
 
@@ -44,6 +52,14 @@ abstract class LvglGameActivity : LvglActivity() {
         setupFrameRate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        /* Re-vote on every resume: the display mode and the surface vote are
+         * both dropped when the activity loses the foreground, and a game that
+         * comes back from a dialog would otherwise run at the panel default. */
+        setupFrameRate()
+    }
+
     private fun setupFrameRate() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             /* Context.getDisplay() replaces the deprecated
@@ -55,12 +71,18 @@ abstract class LvglGameActivity : LvglActivity() {
             val bestMode = display.supportedModes
                 .filter { it.physicalWidth == current.physicalWidth &&
                           it.physicalHeight == current.physicalHeight }
-                .maxByOrNull { it.refreshRate }
-            if (bestMode != null && bestMode.modeId != current.modeId) {
+                .maxByOrNull { it.refreshRate } ?: return
+            if (bestMode.modeId != current.modeId) {
                 val layoutParams = window.attributes
                 layoutParams.preferredDisplayModeId = bestMode.modeId
                 window.attributes = layoutParams
             }
+            /* The rendering layer has its own vote: without it the compositor
+             * can keep the panel at its default even though the window asked
+             * for a higher mode. @breadcrumb BC-044 */
+            Log.d(TAG, "refresh request: display mode ${bestMode.modeId} at " +
+                "${bestMode.refreshRate}Hz (current mode ${current.modeId} at ${current.refreshRate}Hz)")
+            lvglSurfaceView?.setPreferredFrameRate(bestMode.refreshRate)
         }
     }
 

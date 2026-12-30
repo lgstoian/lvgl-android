@@ -8,9 +8,11 @@ package com.lvgl.android.view
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.PixelFormat
+import android.os.Build
 import android.util.AttributeSet
 import android.util.Log
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -58,6 +60,13 @@ open class LvglSurfaceView @JvmOverloads constructor(
     /** Only LvglActivity hosts take part in the foreground-owner check. */
     private val hostActivity: LvglActivity? = findHostActivity(context)
 
+    /**
+     * Refresh rate requested from the compositor, or 0 for "no preference".
+     * Kept so a surface recreated after a configuration change is re-voted:
+     * a new surface starts with the platform default rate again.
+     */
+    private var preferredFrameRate = 0f
+
     /** Mirrors registered Kotlin UI-builder nodes as virtual TalkBack views. */
     private val accessibilityProvider = LvglNodeAccessibilityProvider(context, this)
 
@@ -79,11 +88,47 @@ open class LvglSurfaceView @JvmOverloads constructor(
     /** Virtual accessibility children of this surface; see [LvglNodeAccessibilityProvider]. */
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? = accessibilityProvider
 
+    /**
+     * Asks the compositor to run this surface at [hz] frames per second.
+     *
+     * Setting preferredDisplayModeId on the window (what LvglGameActivity
+     * does) only asks the window manager for a display mode; the rate of the
+     * rendering layer is a separate vote, and on Android 11+ the compositor
+     * prefers what the surface asks for. SurfaceHolder.setFrameRate is the
+     * documented way for a continuously rendering source to request its
+     * rate, and the vote a ROM cannot silently drop for 'no content'.
+     *
+     * 0 restores the platform default (no preference). Values outside
+     * 0..240 are clamped; a rate the panel does not support is simply not
+     * chosen. This is a request, not a guarantee: LvglMotionConfig reports
+     * the rate the panel actually runs at.
+     */
+    fun setPreferredFrameRate(hz: Float) {
+        preferredFrameRate = if (hz.isFinite()) hz.coerceIn(0f, 240f) else 0f
+        applySurfaceFrameRate()
+    }
+
+    /** Votes on the current Surface; a no-op until the surface exists. */
+    private fun applySurfaceFrameRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val surface = holder.surface
+        if (!surface.isValid) return
+        surface.setFrameRate(preferredFrameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        /* Recorded because a ROM may accept and then drop the vote: a device
+         * that stays at its default rate without this line was never asked. */
+        Log.d(TAG, "surface frame rate request: ${preferredFrameRate}Hz")
+    }
+
     /** Called when the surface is created; initialises the process-wide engine. */
     override fun surfaceCreated(holder: SurfaceHolder) {
         Log.d(TAG, "surfaceCreated")
         /* A genuine recreation gives this view a fresh surface lifecycle. */
         retired = false
+        /* A new surface starts with the platform default rate: re-vote the
+         * rate the host asked for, or a high-refresh game activity would fall
+         * back to the panel's default after every surface recreation. Nothing
+         * to re-vote when no preference was set. */
+        if (preferredFrameRate > 0f) applySurfaceFrameRate()
         engine.initialize()
     }
 

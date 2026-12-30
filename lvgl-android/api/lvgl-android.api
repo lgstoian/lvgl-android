@@ -93,6 +93,7 @@ public abstract class com/lvgl/android/activity/LvglActivity : androidx/appcompa
 	protected final fun getFocusNavigation ()Lcom/lvgl/android/accessibility/LvglFocusNavigation;
 	protected final fun getHardwareKeyboardHandler ()Lcom/lvgl/android/input/HardwareKeyboardHandler;
 	protected fun getImmersiveMode ()Z
+	protected final fun getLvglSurfaceView ()Lcom/lvgl/android/view/LvglSurfaceView;
 	protected final fun getMultiWindowManager ()Lcom/lvgl/android/window/MultiWindowManager;
 	protected fun onCaptureStill ()V
 	public fun onConfigurationChanged (Landroid/content/res/Configuration;)V
@@ -334,6 +335,7 @@ public abstract class com/lvgl/android/game/LvglGameActivity : com/lvgl/android/
 	public final fun lockOrientation (I)V
 	protected fun onCreate (Landroid/os/Bundle;)V
 	public abstract fun onGameLoop (J)V
+	protected fun onResume ()V
 	public fun setImmersiveMode (Z)V
 	public final fun setTargetFps (I)V
 	public final fun unlockOrientation ()V
@@ -1597,6 +1599,7 @@ public class com/lvgl/android/view/LvglSurfaceView : android/view/SurfaceView, a
 	public final fun onResume ()V
 	public fun onTouchEvent (Landroid/view/MotionEvent;)Z
 	public fun performClick ()Z
+	public final fun setPreferredFrameRate (F)V
 	public fun surfaceChanged (Landroid/view/SurfaceHolder;III)V
 	public fun surfaceCreated (Landroid/view/SurfaceHolder;)V
 	public fun surfaceDestroyed (Landroid/view/SurfaceHolder;)V

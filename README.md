@@ -166,9 +166,10 @@ APK: `app/build/outputs/apk/debug/app-universal-debug.apk`
 
 ## Demos
 
-Screenshots captured on a physical Android 14 device (640x960, 240 dpi) from the
-v1.4.2 release build; the same walk was captured on a 1080x2392 @ 480 dpi
-Android 16 device for v1.4.1. Both verdict documents are under
+Screenshots captured on a physical Android 14 device (640x960, 240 dpi) and a
+1080x2392 @ 480 dpi Android 16 device, both from the v1.4.3 release build. The
+verdict documents are under
+[screenshots/hardware/v143/QA.md](screenshots/hardware/v143/QA.md),
 [screenshots/hardware/v142/QA.md](screenshots/hardware/v142/QA.md) and
 [screenshots/hardware/v141/QA.md](screenshots/hardware/v141/QA.md). The hybrid
 interop, camera-preview and ROM-motion demonstrations are described in

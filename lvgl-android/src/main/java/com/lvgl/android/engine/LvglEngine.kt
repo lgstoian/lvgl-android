@@ -28,6 +28,7 @@ import com.lvgl.android.ui.LvglUiEventReceiver
  * new `surfaceCreated`).
  *
  * @breadcrumb BC-001
+ * @breadcrumb BC-046
  * @decision ADR-002
  * @invariant activeOwner === null || activeOwner === the owner that bound the display
  * @do-not Never call shutdown() from an activity.
@@ -60,6 +61,24 @@ class LvglEngine private constructor() {
     )
 
     private val registeredScreens = mutableMapOf<Int, RegisteredScreen>()
+
+    /**
+     * Requests made before the native handle existed, applied by [initialize].
+     *
+     * LvglActivity sets its screen (and often its status text) in
+     * onCreateLvgl(), which runs before the first surface creates the display
+     * and therefore before nativeCreate() has returned a handle. Dropping
+     * those requests made a cold start come up on the built-in home screen
+     * instead of the app's screen. [BC-046]
+     */
+    @Volatile
+    private var pendingScreenId: Int = -1
+
+    @Volatile
+    private var pendingStatusText: String? = null
+
+    @Volatile
+    private var pendingBattery: Pair<Int, Boolean>? = null
 
     /** True once the native engine object has been allocated. */
     val initialized: Boolean get() = nativeHandle != 0L
@@ -94,6 +113,12 @@ class LvglEngine private constructor() {
         registeredScreens.values.forEach {
             nativeRegisterScreen(nativeHandle, it.id, it.title, it.showBack, it.fullBleed, it.json)
         }
+        /* Apply the pre-handle requests: the screen first, then the status text
+         * and battery that belong to it. [BC-046] */
+        val requestedScreen = pendingScreenId
+        if (requestedScreen >= 0) nativeSetScreen(nativeHandle, requestedScreen)
+        pendingStatusText?.let { nativeSetStatusText(nativeHandle, it) }
+        pendingBattery?.let { nativeSetBatteryLevel(nativeHandle, it.first, it.second) }
         /* Registered unconditionally, not only when an app installs a callback:
          * the bridge is also what feeds LvglPerformanceMonitor, so the monitor
          * must tick even for an app that never touches setFrameCallback(). */
@@ -155,6 +180,10 @@ class LvglEngine private constructor() {
         activeOwner = null
         /* Clear first: new callers stop here rather than racing the teardown. */
         nativeHandle = 0L
+        /* A fresh engine must not resurrect the previous app's screen. */
+        pendingScreenId = -1
+        pendingStatusText = null
+        pendingBattery = null
         nativeDeinitDisplay(handle)   /* stop drawing so the join is fast */
         nativeDestroy(handle)
     }
@@ -206,6 +235,9 @@ class LvglEngine private constructor() {
      * re-applied when the display is (re)created.
      */
     fun setScreen(screenId: Int) {
+        /* Remember it even without a handle: a cold start sets the screen before
+         * the surface exists (see [pendingScreenId]). */
+        pendingScreenId = screenId
         if (nativeHandle != 0L) nativeSetScreen(nativeHandle, screenId)
     }
 
@@ -214,6 +246,7 @@ class LvglEngine private constructor() {
      * screen and restored if the screen is rebuilt.
      */
     fun setStatusText(text: String) {
+        pendingStatusText = text
         if (nativeHandle != 0L) nativeSetStatusText(nativeHandle, text)
     }
 
@@ -222,6 +255,7 @@ class LvglEngine private constructor() {
      * Safe to call before the display exists; the value is cached natively.
      */
     fun setBatteryLevel(level: Int, charging: Boolean) {
+        pendingBattery = level to charging
         if (nativeHandle != 0L) nativeSetBatteryLevel(nativeHandle, level, charging)
     }
 

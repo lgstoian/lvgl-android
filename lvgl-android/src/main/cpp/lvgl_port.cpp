@@ -414,7 +414,15 @@ static void rebuild_screen(Engine* engine, int screen_id) {
     {
         std::lock_guard<std::mutex> state_lock(engine->stateMutex);
         engine->currentScreenId = built_screen;
-        engine->pendingScreenId = -1;
+        /* Clear the request only when the build satisfied it. A surface size
+         * change rebuilds the display between the request and its build (the
+         * immersive bar hides and the surface grows), and resetting it to -1
+         * there made the rebuild fall back to currentScreenId - the previous
+         * screen - so the requested screen was never shown. */
+        /* @breadcrumb BC-048 */
+        if (engine->pendingScreenId == built_screen || engine->pendingScreenId < 0) {
+            engine->pendingScreenId = -1;
+        }
     }
     /* Restore the live status text for this screen (camera/game/launcher). */
     if (status_screen == built_screen && !status_text.empty()) {

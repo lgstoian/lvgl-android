@@ -197,6 +197,8 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 22. **ROM-derived motion**: `LvglMotionConfig` (`com.lvgl.android.motion`) polls `ViewConfiguration`, `Settings.Global` animation scales and framework durations with bounded reads, and `LvglActivity` installs it by default; the engine pushes values over JNI to native scroll throw and spring/transition durations. Apps override with `setOverride(config)` or opt out with `setEnabled(false)`. [BC-037]
 23. **Drawing shapes in the app-screen DSL**: `canvas` gives absolute dp coordinates and `Circle`/`Rect`/`Line`/`ArcShape`/`Polygon`/`Text` fill it. Polygons and arcs are rasterised in-process by a scanline rasteriser (4x4 supersampling) behind an `lv_canvas` instead of enabling `LV_USE_VECTOR_GRAPHIC`: ThorVG is ~840 KB of source compiled into every app, and a watch dial needs a handful of small filled shapes. The rasteriser's allocations are owned per screen and released when the screen is destroyed. [BC-039]
 24. **The frame callback is the render thread's tick**: `LvglEngine.setFrameCallback` hands the app the real frame delta in ms, on the thread that draws the next frame, so motion is frame-rate independent and phase-aligned. The same bridge drives `LvglPerformanceMonitor`, so the perf sink does not need an app-side loop. Callbacks must return promptly; switch to the UI thread before touching views. [BC-040]
+25. **One Play gate, per module**: `GuardRules.detectPlayComplianceViolations` takes a `PlayModule` (path prefix, allowed permissions, launcher activity, required activity/file list). The sample app and `template/` are checked by their own test classes with that one detector, and `tools/verify.ps1` builds the template as a release. The template is therefore Play-ready by default: R8 + shrinking, backup/extraction rules, a locale config, a licences screen, signing hooks and a `PRIVACY.md`. [BC-043]
+26. **A high-refresh request is also a surface vote**: `LvglGameActivity` requests the panel's highest same-resolution mode on the window *and* on the rendering surface (`Surface.setFrameRate`, re-issued on resume and after surface recreation), and logs both. The request stays advisory: a ROM may keep 60 Hz, and `LvglMotionConfig` reports the rate the panel actually runs at. [BC-044]
 
 ## UI Development Rules (LVGL)
 
@@ -319,6 +321,11 @@ broken and a clean canary in `GuardCanaryTest`. The camera detector rejects an
 aspect derived from `getOutputSizes()` alone; the motion detectors reject a
 setter that is declared but never called and native scroll throw that exists
 only in a comment. [BC-014, BC-037]
+
+`PlayComplianceGuardTest` checks the sample app and
+`TemplatePlayComplianceGuardTest` checks `template/` through the same detector
+(`GuardRules.PlayModule`); the canaries prove a prefixed module cannot read the
+other module's files. [BC-043]
 
 `IntegrationGuardTest` (v1.2.0) adds seven wiring detectors:
   `wired-multiwindow-pip`, `wired-gesture-results`, `wired-performance-caller`,

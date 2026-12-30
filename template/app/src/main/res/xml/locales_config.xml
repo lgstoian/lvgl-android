@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 LVGL Android Framework Contributors
+  SPDX-License-Identifier: MIT
+
+  This file is part of the LVGL Android Framework.
+  See LICENSE in the project root for full license information.
+-->
+<!--
+  Per-app language support (Android 13+), referenced by android:localeConfig.
+  Add one <locale> per language your app ships, and mirror the list with
+  resourceConfigurations += listOf("en", ...) in build.gradle.kts when you want
+  the APK to carry only those locales.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+</locale-config>

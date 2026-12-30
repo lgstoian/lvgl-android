@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.4.2**. It documents only what exists in
+**v1.4.3**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -264,7 +264,17 @@ at a time. [interop.md](interop.md) has the recipes.
 
 ```kotlin
 val view = LvglSurfaceView(context)
+view.setPreferredFrameRate(120f)   // request a rendering rate (API 30+)
 ```
+
+Public methods: `onResume()`, `onPause()`, `destroy()`,
+`setPreferredFrameRate(hz)`.
+
+`setPreferredFrameRate(hz)` asks the compositor for the rendering layer's rate
+(`Surface.setFrameRate`, `FRAME_RATE_COMPATIBILITY_DEFAULT`). `0` means "no
+preference"; values are clamped to 0-240 and re-applied when the surface is
+recreated. It is a request: the display controller decides, and
+`LvglMotionConfig` reports the rate the panel actually runs at. [BC-044]
 
 ### `LvglSurfaceViewWithGestures` (open)
 
@@ -478,11 +488,18 @@ activity.
 
 ### `LvglGameActivity` (abstract)
 
-`LvglActivity` subclass for games. Requests the highest refresh rate mode at
-the current resolution on Android 11+, keeps immersive mode, and declares the
-`onGameLoop(deltaMs: Long)` callback. `targetFps` is advisory and clamped to
-30-144; it does not change the display mode by itself. Also provides
-`lockOrientation()` / `unlockOrientation()`.
+`LvglActivity` subclass for games. On Android 11+ it requests the highest
+refresh rate at the current resolution twice: as a display mode on the window
+(`preferredDisplayModeId`) and as a frame-rate vote on the rendering surface
+(`Surface.setFrameRate`). Both are re-issued on `onResume()` and after a surface
+recreation. Keeps immersive mode and declares the `onGameLoop(deltaMs: Long)`
+callback. `targetFps` is advisory and clamped to 30-144; it does not change the
+display mode by itself. Also provides `lockOrientation()` /
+`unlockOrientation()`.
+
+The request is advisory: a ROM may keep its own rate (some whitelist apps for
+high refresh). Check `dumpsys display`'s `mActiveRenderFrameRate` and the
+`LvglMotionConfig` log line to see what the panel actually chose. [BC-044]
 
 ```kotlin
 class MyGame : LvglGameActivity() {
@@ -628,6 +645,10 @@ Both views report a tap through `performClick()` on `ACTION_UP`, so TalkBack and
 `setOnClickListener()` see it; LVGL still does the real hit-testing. Forward
 `onResume()` / `onPause()` / `destroy()` from the host lifecycle and host one
 live view per process (see [interop.md](interop.md)).
+
+A plain host that renders continuously can call `setPreferredFrameRate(hz)` on
+the view to vote for its rate; the vote is dropped when a new surface replaces
+the old one unless the host re-issues it.
 
 ## accessibility
 

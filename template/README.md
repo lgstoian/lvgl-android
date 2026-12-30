@@ -82,9 +82,34 @@ NDK r26b and CMake 3.22.1 (needed to build the library's native code).
 | `app/src/main/java/.../MainActivity.kt` | `LvglActivity` subclass showing an LVGL screen |
 | `app/src/main/res/values/themes.xml` | AppCompat DayNight NoActionBar theme |
 
+## 6. Prepare the Play release
+
+The template is release-ready by default; these are the remaining human steps.
+
+| Requirement | Where |
+|-------------|-------|
+| Release signing | `-Plvgl.keystore=... -Plvgl.key.alias=...` or the `LVGL_KEYSTORE*` environment variables, exactly like the sample app. Without a keystore the release falls back to the debug key (fine for a local build, not for Play). |
+| Minified release | `isMinifyEnabled = true` + `isShrinkResources = true` in `app/build.gradle.kts`. The library's consumer ProGuard rules keep the JNI bridge. |
+| Backup and device transfer | `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml`. |
+| Per-app languages | `res/xml/locales_config.xml` (referenced by `android:localeConfig`). |
+| Open-source disclosure | `LicensesActivity.kt`, reachable from the home screen. |
+| Privacy policy | `PRIVACY.md` — host it at a public HTTPS URL and paste the URL into the Play Console. |
+
+The framework's `PlayComplianceGuardTest` and `TemplatePlayComplianceGuardTest`
+check this project as a module (permissions, `targetSdk`, 64-bit ABIs, R8,
+backup/locale XML, licences screen, `PRIVACY.md`). Run them with
+`./gradlew :lvgl-android:testDebugUnitTest`; a new permission needs an entry in
+`GuardRules.PlayModule.allowedPermissions`.
+
+Build the release you would upload with:
+
+```powershell
+.\gradlew.bat -p template assembleRelease --no-daemon
+.```
+
 ## After the library is published
 
-The dependency `com.lvgl.android:lvgl-android:1.4.2` is the same coordinate the
+The dependency `com.lvgl.android:lvgl-android:1.4.3` is the same coordinate the
 composite build substitutes locally. Once the library is published to a Maven
 repository, add that repository to `dependencyResolutionManagement` and remove
 the `includeBuild` block — the app keeps building unchanged.

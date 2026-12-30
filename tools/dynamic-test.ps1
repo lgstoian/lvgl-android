@@ -158,6 +158,19 @@ for ($installAttempt = 1; $installAttempt -le 3; $installAttempt++) {
 }
 if ("$install" -notmatch "Success") { Fatal "adb install failed: $install" }
 
+# A locked device answers every screencap with the keyguard, so a walk can pass
+# while every capture shows the lock screen. Wake the display and dismiss the
+# keyguard up front; if the device still has a keyguard (a PIN screen cannot be
+# dismissed from adb), Start-Activity below fails loudly instead of capturing
+# the lock screen.
+Invoke-Native { & $adb shell input keyevent 224 2>&1 | Out-Null }
+Invoke-Native { & $adb shell wm dismiss-keyguard 2>&1 | Out-Null }
+# A phone that sleeps mid-walk keeps resuming activities without ever creating
+# a surface (no bind, so no screen builds and the capture freezes). Keep it
+# awake for the run; the setting is per-charge, not a persisted change.
+Invoke-Native { & $adb shell "svc power stayon true" 2>&1 | Out-Null }
+Start-Sleep -Seconds 2
+
 # The installed package must be the artifact we just tested; a stale install or
 # a wrong split would otherwise make the walk pass against different bits.
 $dumpsys = Invoke-Native { & $adb shell dumpsys package com.lvgl.sample 2>&1 }
@@ -202,6 +215,10 @@ $screenIds = @{
     "com.lvgl.sample/.AppDemoActivity" = 1000
     "com.lvgl.sample/.DrawingSampleActivity" = 1003
     "com.lvgl.sample/.FullBleedSampleActivity" = 1004
+    # Reached through MainActivity's resolver: the activity itself is not
+    # exported, and the smoke used to "start" it directly, which silently failed
+    # (SecurityException) and captured whatever was on screen.
+    "com.lvgl.sample/.LicensesActivity" = 1001
 }
 
 function Start-Activity($component, $shotName = "") {
@@ -210,6 +227,23 @@ function Start-Activity($component, $shotName = "") {
     Invoke-Native { & $adb shell am force-stop com.lvgl.sample 2>&1 | Out-Null }
     Start-Sleep -Seconds 2
     $screenId = $screenIds[$component]
+    # The dashboard is screen 0 when the walk starts MainActivity on its own.
+    $expectedScreen = if ($screenId) { [int]$screenId } else { 0 }
+    # The transition marker must come from THIS launch. The log buffer is not
+    # cleared (the crash and showcase assertions read it later) and a line
+    # cursor is unreliable once the buffer wraps, so use the device's own clock:
+    # only lines logged at or after the launch count.
+    # An asleep display resumes the activity but never creates its surface.
+    Invoke-Native { & $adb shell input keyevent 224 2>&1 | Out-Null }
+    Invoke-Native { & $adb shell wm dismiss-keyguard 2>&1 | Out-Null }
+
+    $launchEpoch = [double]((Invoke-Native { & $adb shell "date +%s" 2>&1 }).Trim())
+    function Get-RecentLvglPort {
+        $lines = (Invoke-Native { & $adb shell "logcat -d -v epoch -s LVGLPort" 2>&1 }) -split "`n"
+        return (($lines | Where-Object {
+            $_ -match '^\s*(\d+\.\d+)\s' -and [double]$Matches[1] -gt $launchEpoch
+        }) -join "`n")
+    }
     if ($screenId) {
         # Secondary activities are internal (android:exported=false). The
         # exported MainActivity forwards SMOKE_SCREEN to the real target via an
@@ -221,9 +255,68 @@ function Start-Activity($component, $shotName = "") {
         $out = Invoke-Native { & $adb shell am start -n $component 2>&1 }
     }
     if ("$out" -notmatch "Starting:") { Fail "am start failed for $component : $out" }
-    Start-Sleep -Seconds 12
-    if (-not $shotName) { $shotName = $component.Split('/')[-1] }
+
+    # Fail-closed: the capture must be of THIS activity. Waiting only for "the
+    # app" is not enough - a start that the ROM queued (right after a
+    # force-stop) leaves the previous screen up and the capture silently shows
+    # the wrong screen. Retry the launch once, then fail with the real top.
+    $expected = ($component -replace '^.*/', '')
+    function Wait-ForActivity([string]$name) {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        while ($watch.Elapsed.TotalSeconds -lt 25) {
+            Start-Sleep -Seconds 3
+            $resumed = (Invoke-Native { & $adb shell dumpsys activity activities 2>&1 }) -join "`n"
+            if ($resumed -match "topResumedActivity=.*com\.lvgl\.sample/$([regex]::Escape($name))") {
+                return $true
+            }
+        }
+        return $false
+    }
+    # A resumed activity is not proof that ITS screen is on the display: a cold
+    # start can leave the previous screen visible. The native build logs
+    # "screen transition id=N", so the capture waits for the screen it names.
+    function Wait-ForScreen([int]$id) {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        # A 1080p cold start can take several seconds; under a parallel walk
+        # on two devices 20 s was occasionally too short to build the display.
+        while ($watch.Elapsed.TotalSeconds -lt 40) {
+            Start-Sleep -Seconds 2
+            if ((Get-RecentLvglPort) -match "screen transition id=$id(\s|$)") { return $true }
+        }
+        return $false
+    }
+    function Start-Target {
+        if ($screenId) {
+            Invoke-Native {
+                & $adb shell am start -n com.lvgl.sample/.MainActivity --ei SMOKE_SCREEN $screenId 2>&1 | Out-Null
+            }
+        } else {
+            Invoke-Native { & $adb shell am start -n $component 2>&1 | Out-Null }
+        }
+    }
+    if (-not (Wait-ForActivity $expected) -or -not (Wait-ForScreen $expectedScreen)) {
+        # One retry: a start queued behind a force-stop, or a screen built
+        # before its surface bound, is a device scheduling artifact. A second
+        # failure is a real finding and must fail the walk.
+        Start-Target
+        if (-not (Wait-ForActivity $expected)) {
+            $resumed = (Invoke-Native { & $adb shell dumpsys activity activities 2>&1 }) -join "`n"
+            $top = ($resumed -split "`n" | Where-Object { $_ -match "topResumedActivity" } | Select-Object -First 1)
+            Fail "expected $expected to be resumed after starting $component, but the top is: $top. A lock screen, the launcher or a queued start makes the capture worthless."
+        }
+        if (-not (Wait-ForScreen $expectedScreen)) {
+            Fail "the display never built screen $expectedScreen for $component; LVGLPort since launch: $(Get-RecentLvglPort)"
+        }
+    }
+    if (-not $shotName) { $shotName = ($component.Split('/')[-1]).TrimStart('.') }
+    # A failed screencap must not leave the previous run's file to be pulled
+    # as this screen's evidence.
+    Invoke-Native { & $adb shell "rm -f /sdcard/$shotName.png" 2>&1 | Out-Null }
     Invoke-Native { & $adb shell screencap -p "/sdcard/$shotName.png" 2>&1 | Out-Null }
+    $captured = Invoke-Native { & $adb shell "ls /sdcard/$shotName.png" 2>&1 }
+    if ("$captured" -notmatch [regex]::Escape($shotName)) {
+        Fail "screencap produced no file for $component (the capture would be stale)"
+    }
     Invoke-Native { & $adb pull "/sdcard/$shotName.png" (Join-Path $ScreenshotDir "$shotName.png") 2>&1 | Out-Null }
 }
 
@@ -272,18 +365,18 @@ foreach ($a in $activities) { Start-Activity $a }
 # A static dial means the frame callback was renamed away by R8 or never wired,
 # which is precisely the release-only failure this release fixed.
 #
-# Three captures, 2 s apart, must not all be identical: a dead callback leaves
-# every frame the same, while a software-rendered emulator can stall for one
-# window (no frame presented between two captures), so a single stalled pair is
-# tolerated and only a callback that never runs fails the gate.
+# Four captures, 2 s apart, must not all be identical: a dead callback leaves
+# every frame the same, while a device that has just woken (or a software-
+# rendered emulator) can stall for one or two windows with no frame presented
+# between captures. Only a callback that never advances fails the gate.
 Start-Activity "com.lvgl.sample/.DrawingSampleActivity" "drawing-frame-1"
-foreach ($frameIndex in 2, 3) {
+foreach ($frameIndex in 2, 3, 4) {
     Start-Sleep -Seconds 2
     Invoke-Native { & $adb shell screencap -p /sdcard/drawing-frame-$frameIndex.png 2>&1 | Out-Null }
     Invoke-Native { & $adb pull /sdcard/drawing-frame-$frameIndex.png (Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png") 2>&1 | Out-Null }
 }
 $frameHashes = @()
-foreach ($frameIndex in 1, 2, 3) {
+foreach ($frameIndex in 1, 2, 3, 4) {
     $frame = Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png"
     if (-not (Test-Path $frame)) {
         Fail "drawing frame capture is missing: $frame"
@@ -291,8 +384,8 @@ foreach ($frameIndex in 1, 2, 3) {
     }
     $frameHashes += (Get-FileHash $frame -Algorithm SHA256).Hash
 }
-if ($frameHashes.Count -eq 3 -and @($frameHashes | Select-Object -Unique).Count -lt 2) {
-    Fail "drawing screen did not change across 3 captures: the frame callback is not running in this build"
+if ($frameHashes.Count -eq 4 -and @($frameHashes | Select-Object -Unique).Count -lt 2) {
+    Fail "drawing screen did not change across 4 captures (8 s): the frame callback is not running in this build"
 }
 
 # --- Tap a showcase tile (slow press so LVGL's input read period sees it) ---

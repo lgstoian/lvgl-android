@@ -30,23 +30,29 @@ class PlayComplianceGuardTest {
 
     private fun locateRepoRoot(): File = TestRepo.root
 
+    /** The sample app's Play surface; the template's is checked separately. */
+    private val sample = GuardRules.PlayModule(
+        allowedPermissions = setOf("android.permission.CAMERA"),
+        requiredActivityFile = "app/src/main/java/com/lvgl/sample/LicensesActivity.kt",
+        requiredFiles = listOf("PRIVACY.md", "docs/play-store.md"),
+    )
+
     private fun violations(): List<GuardRules.Violation> {
         assertTrue("app/build.gradle.kts must exist", appBuild.isFile)
         assertTrue("AndroidManifest.xml must exist", manifest.isFile)
         assertTrue("strings.xml must exist", strings.isFile)
-        val paths = listOf(
+        val paths = sample.requiredFiles + listOf(
             "app/src/main/res/xml/backup_rules.xml",
             "app/src/main/res/xml/data_extraction_rules.xml",
             "app/src/main/res/xml/locales_config.xml",
-            "PRIVACY.md",
-            "docs/play-store.md",
-            "app/src/main/java/com/lvgl/sample/LicensesActivity.kt",
+            sample.requiredActivityFile,
         )
         val repoFiles = paths.associateWith { path ->
             val file = File(repoRoot, path)
             if (file.isFile) file.readText() else ""
         }
         return GuardRules.detectPlayComplianceViolations(
+            module = sample,
             appBuildText = appBuild.readText(),
             manifestText = manifest.readText(),
             stringsText = strings.readText(),

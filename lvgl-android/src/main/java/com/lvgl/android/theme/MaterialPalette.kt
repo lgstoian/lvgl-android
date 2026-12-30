@@ -17,9 +17,16 @@ import android.os.Build
  * renders with them. Nothing else needs to be passed per screen.
  *
  * @breadcrumb BC-029
+ * @breadcrumb BC-045
  * @do-not Do not reorder the constants; native indexes into this array.
  */
 object MaterialPalette {
+
+    /** Near-black ink for light surfaces; Material's on-surface tone. */
+    private const val INK_DARK = 0xFF1D1B20.toInt()
+
+    /** Near-white ink for dark surfaces. */
+    private const val INK_LIGHT = 0xFFFEF7FF.toInt()
 
     /** Background colour for the overall canvas. */
     const val BACKGROUND = 0
@@ -143,13 +150,64 @@ object MaterialPalette {
         // Container tones come from a lighter/darker neutral step of the accent.
         base[PRIMARY] = accentPrimary
         base[PRIMARY_CONTAINER] = if (dark) darken(accentPrimary) else lighten(accentPrimary)
-        base[ON_PRIMARY] = if (dark) 0xFF381E72.toInt() else 0xFFFFFFFF.toInt()
-        base[ON_PRIMARY_CONTAINER] = if (dark) 0xFFEADDFF.toInt() else 0xFF21005D.toInt()
+        /* The on-colour has to follow the *actual* accent. The baseline scheme
+         * pairs a light violet primary with a dark violet on-colour; reusing
+         * that pair on a brown or orange accent leaves the label (and a
+         * checked switch's thumb) almost invisible. */
+        base[ON_PRIMARY] = contrastingInk(accentPrimary)
+        base[ON_PRIMARY_CONTAINER] = contrastingInk(base[PRIMARY_CONTAINER])
         base[SECONDARY] = accentSecondary
+        base[ON_SECONDARY] = contrastingInk(accentSecondary)
         base[SECONDARY_CONTAINER] = if (dark) darken(accentSecondary) else lighten(accentSecondary)
-        base[ON_SECONDARY_CONTAINER] = if (dark) 0xFFE8DEF8.toInt() else 0xFF1D192B.toInt()
-        base[SURFACE_VARIANT] = accentTertiary
+        base[ON_SECONDARY_CONTAINER] = contrastingInk(base[SECONDARY_CONTAINER])
+        /* A saturated accent is not a surface: an unchecked switch track and a
+         * chip would look selected. Tint the neutral surface instead. */
+        base[SURFACE_VARIANT] = mix(
+            base[SURFACE], accentTertiary, if (dark) 0.18f else 0.12f
+        )
         return base
+    }
+
+    /**
+     * The ink (near-black or near-white) with the better contrast against
+     * [background], so a wallpaper-derived colour always stays legible.
+     */
+    internal fun contrastingInk(background: Int): Int =
+        if (contrastRatio(background, INK_DARK) >= contrastRatio(background, INK_LIGHT)) {
+            INK_DARK
+        } else {
+            INK_LIGHT
+        }
+
+    /** WCAG 2.1 contrast ratio between two opaque colours (1.0 .. 21.0). */
+    internal fun contrastRatio(a: Int, b: Int): Double {
+        val la = relativeLuminance(a)
+        val lb = relativeLuminance(b)
+        val lighter = maxOf(la, lb)
+        val darker = minOf(la, lb)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    private fun relativeLuminance(color: Int): Double {
+        fun channel(value: Int): Double {
+            val c = value / 255.0
+            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        val r = channel((color shr 16) and 0xFF)
+        val g = channel((color shr 8) and 0xFF)
+        val b = channel(color and 0xFF)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /** Linear blend of two opaque colours; [amount] is the weight of [to]. */
+    internal fun mix(from: Int, to: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        fun channel(shift: Int): Int {
+            val a = (from shr shift) and 0xFF
+            val b = (to shr shift) and 0xFF
+            return (a + (b - a) * t).toInt().coerceIn(0, 255)
+        }
+        return 0xFF000000.toInt() or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
     private fun systemAccent(context: Context, slot: Int, fallback: Int): Int {

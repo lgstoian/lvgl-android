@@ -1,6 +1,6 @@
 # Google Play readiness checklist
 
-Maps the project to Google Play's published requirements for v1.4.2. The
+Maps the project to Google Play's published requirements for v1.4.3. The
 machine-checkable items are enforced by `PlayComplianceGuardTest`. **The gates
 check project-side artifacts only: Play Console forms, the store listing and
 the privacy-policy URL remain a manual user step.**
@@ -91,6 +91,31 @@ the privacy-policy URL remain a manual user step.**
 - **Project**: the in-app **Open source licenses** screen (LVGL, AndroidX,
   Kotlin). ✓
 
+## The template is held to the same gate
+
+`template/` is a module of its own for the Play gate, not a copy of the
+sample app's rules. `TemplatePlayComplianceGuardTest` runs
+`GuardRules.detectPlayComplianceViolations()` with `PlayModule(prefix =
+"template/", allowedPermissions = emptySet())`, so the template is checked
+for:
+
+- `targetSdk` >= 36, `arm64-v8a` + `x86_64` ABIs, R8 and resource shrinking;
+- `dataExtractionRules`, `fullBackupContent`, `localeConfig`,
+  `enableOnBackInvokedCallback`, `resizeableActivity`;
+- an exact permission set (the template declares none);
+- the backup/extraction/locale XML files, a `licenses_text` string and a
+  reachable `LicensesActivity`, and a `PRIVACY.md`;
+- exported flags that match the intent filters.
+
+Because every path is prefixed, the template gate cannot pass on the sample
+app's files (a canary asserts that). A consumer app adds a permission by
+listing it in its own `PlayModule.allowedPermissions`; a permission that is
+not listed is reported as unexpected. [BC-043]
+
+`tools/verify.ps1` also builds `template/` as a **release** (`-p template
+:app:assembleRelease`), which is the only proof that the library's consumer
+ProGuard rules keep the JNI bridge in a new app and that the template's
+signing/minify configuration works.
 ## Quality
 
 - No crashes or ANRs: `tools/dynamic-test.ps1` walks every screen and fails only

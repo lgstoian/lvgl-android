@@ -8,4 +8,10 @@
 -->
 <resources>
     <string name="app_name">LVGL App</string>
+    <string name="home_title">LVGL App</string>
+    <string name="home_body">This screen is declared in Kotlin with the LvglUi DSL and rendered by the framework\'s native UI kit. Change it in HomeScreen.kt.</string>
+    <string name="home_status">Hello, LVGL!</string>
+    <string name="open_licenses">Open-source licences</string>
+    <string name="licenses_title">Licences</string>
+    <string name="licenses_text">LVGL 9.6.1\nMIT License\nCopyright (c) 2025 LVGL Kft.\nhttps://lvgl.io\n\nAndroidX AppCompat\nApache License 2.0\nCopyright (c) The Android Open Source Project.\nhttps://developer.android.com/jetpack\n\nKotlin Standard Library\nApache License 2.0\nCopyright (c) 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.\nhttps://kotlinlang.org\n\nDesugar JDK libraries\nGNU General Public License v2 with the Classpath Exception\nCopyright (c) The Android Open Source Project.</string>
 </resources>

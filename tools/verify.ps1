@@ -12,9 +12,10 @@
       4. native tests under ASan      (the class of bug CI used to find first)
       5. debug APKs, both ABIs
       6. release APKs + AAB           (separate invocations; see AGENTS.md)
-      7. size report                  (budget: 4/4/6 MB)
-      8. lint (debug + release vital)
-      9. release smoke on a device    (release APK, trimmed walk)
+      7. template release              (Play-ready template, R8 survives JNI)
+      8. size report                  (budget: 4/4/6 MB)
+      9. lint (debug + release vital)
+     10. release smoke on a device    (release APK, trimmed walk)
 
     Every gate writes build/verify/<n>-<name>.log and the script prints a table
     with pass/fail and duration, then exits non-zero if any required gate failed.
@@ -299,6 +300,16 @@ try {
         }
         Invoke-Gate "bundleRelease (no splits)" -Action {
             Invoke-GradleLogged -Tasks "bundleRelease" -Extra "-Plvgl.bundleNoSplits=true" -Log $args[0]
+        }
+
+        # 7. The shipped template as a release build. It exercises the same
+        #    Play contract a new app inherits (R8 + resource shrinking over the
+        #    library's JNI bridge, its own signing/proguard setup) instead of
+        #    only unit-checking its files. [BC-043]
+        Invoke-Gate "template release (Play-ready)" -Action {
+            $log = $args[0]
+            & ".\gradlew.bat" -p "template" ":app:assembleRelease" "--no-daemon" 2>&1 | Tee-Object -FilePath $log | Out-Host
+            return $LASTEXITCODE
         }
         Invoke-Gate "size report" -Action {
             Invoke-NativeLogged -Log $args[0] -Command { & "powershell" -ExecutionPolicy Bypass -File "tools/size-report.ps1" }

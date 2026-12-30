@@ -1,7 +1,7 @@
 # LVGL Android Framework - Development Roadmap
 
-> Revised: 2026-12-29
-> Current release: v1.4.2 (versionCode 10)
+> Revised: 2026-12-30
+> Current release: v1.4.3 (versionCode 11)
 > Next milestone: v1.5.0 - image pipeline, per-screen lint opt-out, group nodes
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
@@ -218,16 +218,18 @@ the next agent finds them; they are not silently dropped.
 | ID | Gap | Where |
 | --- | --- | --- |
 | T-01 | No image pipeline: no decoder compiled, no filesystem driver, no way to get pixels in. `src/libs/**` is not in the CMake glob. | `lv_conf.h`, `CMakeLists.txt` |
-| T-04 | The template is not Play-ready: no backup rules, no `localeConfig`, no licences screen, no release signing/minify, no privacy policy, no compliance guard. | `template/` |
-| T-05 | `PlayComplianceGuardTest` hardcodes the permission set to `CAMERA`; an app needing `INTERNET` cannot reuse the gate. | `GuardRules.kt` |
-| T-06 | The template does not enable core-library desugaring, so `java.time` is unavailable below API 26. | `template/app/build.gradle.kts` |
 | T-09 | `lv_scale` is compiled but not exposed in the DSL. | `lvgl_ui.cpp` |
 | T-11 | No per-screen accessible summary, so TalkBack cannot announce a clock's time. | `LvglNodeAccessibilityProvider` |
 | T-12 | No group node, so a hand with a lume insert needs two node ids rotated together. | `LvglNode`, `lvgl_ui.cpp` |
 | T-13 | The status-bar title is the device model and cannot be set per app. | `demo_ui.cpp` |
 | T-15 | The layout lint's per-screen opt-out is still C++-only; a drawing screen cannot silence it from Kotlin. | `demo_ui.cpp`, `LvglUi` |
 | T-17 | `LvglActivity.onCreate` calls `onCreateLvgl()` from inside `super.onCreate()`, so an app cannot use `lateinit` for anything `onCreateLvgl` touches. | `LvglActivity.kt` |
-| T-18 | The refresh-rate observer (v1.4.2) is implemented but has not been observed on a panel that supports 90/120 Hz; the F22Pro used for the run has a single 60 Hz mode. | `LvglMotionConfig`, `lvgl_port.cpp` |
+
+T-04/T-05/T-06 (template Play readiness, the per-module Play gate, template
+desugaring) and T-18 are done. T-18's outcome is narrower than "120 fps works":
+the observer follows a real 60 -> 120 -> 60 change and the framework now requests
+the rate on the surface as well as the window, but the Z2465N's ROM keeps the
+panel at 60 Hz (game whitelist), so no 120 fps number is claimed.
 
 T-14 (drawing shapes can be made clickable via `canvas(onClick = ...)`), T-16
 (the template's `.gitignore`) and the v1.4.2 release-engineering items are done.

@@ -733,7 +733,7 @@
       "id": "BC-037",
       "title": "Gates fail closed",
       "decision": "Every CI gate fails closed on missing or malformed input: LayoutLintRules rejects a malformed layout report instead of reading it as zero issues, PlayComplianceGuardTest is a pure detector with canaries that parses attribute values, HardRuleGuardTest scans every .kt file under app/src/main/java, size-report.ps1 fails when an expected ABI APK is missing, and wiring canaries prove each detector is actually invoked.",
-      "rationale": "Several gates returned 'clean' when their input was missing or malformed — a malformed JSON report parsed as no issues, a `?: return` inside a @Test, and presence-only Play checks — so a regression could pass CI as a false green. A gate must distinguish 'no problems' from 'could not check', and must prove the detector ran at all.",
+      "rationale": "Several gates returned 'clean' when their input was missing or malformed â€” a malformed JSON report parsed as no issues, a `?: return` inside a @Test, and presence-only Play checks â€” so a regression could pass CI as a false green. A gate must distinguish 'no problems' from 'could not check', and must prove the detector ran at all.",
       "consequences": [
         "A malformed or missing report, APK or attribute fails the gate instead of passing it.",
         "Each detector has a canary that must be detected and a clean fixture that must not be.",
@@ -896,6 +896,144 @@
         "Do not lower the stall threshold to hide ordinary slow frames."
       ],
       "ai_hint": "If measured frame times look impossible (multi-second 'frames'), check whether the first-frame warm-up and the stall rule are still in place."
+    },
+    {
+      "id": "BC-043",
+      "title": "One Play compliance gate, parameterised per Android module",
+      "decision": "GuardRules.detectPlayComplianceViolations() takes a PlayModule (path prefix, allowed permission set, launcher activity, required activities and files) instead of hardcoding the sample app's paths and CAMERA permission. PlayComplianceGuardTest checks the sample app; TemplatePlayComplianceGuardTest checks template/ as its own module with an empty permission set.",
+      "rationale": "The shipped template was not covered by the Play gate, and the gate could not be reused by an app that needs a permission other than CAMERA. Checking the template with a copy of the rules would drift from the rules the sample app is held to. Paths are all relative to a prefix so the same detector cannot accidentally read the sample app's files as the template's (a canary asserts that).",
+      "consequences": [
+        "The template builds with R8 and resource shrinking, a backup/extraction policy, a locale config, a licences screen and a hosted-privacy-policy placeholder.",
+        "An app that needs a new permission adds it to PlayModule.allowedPermissions; a permission the module does not declare is reported as unexpected.",
+        "tools/verify.ps1 builds the template release, so a change to the library's consumer ProGuard rules that breaks the template fails the gate."
+      ],
+      "files": [
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/GuardRules.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/PlayComplianceGuardTest.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/TemplatePlayComplianceGuardTest.kt",
+        "template/app/build.gradle.kts",
+        "template/app/src/main/AndroidManifest.xml"
+      ],
+      "symbols": ["PlayModule", "detectPlayComplianceViolations", "allowedPermissions"],
+      "see_also": ["BC-035", "BC-037"],
+      "do_not": [
+        "Do not fork the detector for the template; extend PlayModule instead.",
+        "Do not add a permission to a module's allowed set without saying why in its manifest and privacy policy."
+      ],
+      "ai_hint": "When a Play rule changes, change GuardRules once and both PlayComplianceGuardTest and TemplatePlayComplianceGuardTest follow; the canaries must still catch a broken fixture."
+    },
+    {
+      "id": "BC-044",
+      "title": "A high-refresh request is a surface vote, not only a display-mode request",
+      "decision": "LvglGameActivity requests the panel's highest same-resolution mode on the window AND calls LvglSurfaceView.setPreferredFrameRate(), which calls Surface.setFrameRate(hz, FRAME_RATE_COMPATIBILITY_DEFAULT) on the rendering surface. The vote is re-applied in surfaceCreated() and re-issued on every onResume().",
+      "rationale": "preferredDisplayModeId changes the display mode, but the compositor also asks the rendering layer what rate its content needs. On a 120 Hz panel that returned to 60 the moment the window's request lapsed, the surface vote is the request the platform attributes to the app. A fresh surface starts at the platform default, so the vote has to be repeated; losing the foreground drops both requests, so onResume re-issues them.",
+      "consequences": [
+        "LvglSurfaceView.setPreferredFrameRate(hz) is public API (0 = no preference, clamped to 0..240, API 30+ only).",
+        "LvglActivity exposes lvglSurfaceView to subclasses for surface-level requests.",
+        "Both requests are logged (LvglGame and the surface view), because a ROM may accept and then drop them: a panel that never left 60 Hz must be distinguishable from an app that never asked.",
+        "The request stays advisory: LvglMotionConfig logs and applies the rate the panel actually runs at."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/game/LvglGameActivity.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/view/LvglSurfaceView.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/activity/LvglActivity.kt",
+        "docs/public-api.md"
+      ],
+      "symbols": ["setPreferredFrameRate", "lvglSurfaceView", "setupFrameRate"],
+      "see_also": ["BC-037", "BC-042"],
+      "do_not": [
+        "Do not treat the request as a guarantee: the display's refresh-rate controller decides, and some ROMs whitelist apps for high refresh.",
+        "Do not force a fixed rate from the engine for every app; only a game-style activity asks."
+      ],
+      "ai_hint": "When a device refuses a higher refresh rate, read LvglGame's 'refresh request' and the surface view's 'surface frame rate request' lines plus dumpsys display: those three show whether the app asked and what the platform chose."
+    },
+    {
+      "id": "BC-045",
+      "title": "Dynamic on-colours are derived from the accent, not copied from the baseline scheme",
+      "decision": "MaterialPalette.dynamic() derives onPrimary, onSecondary, onPrimaryContainer and onSecondaryContainer with contrastingInk() (WCAG relative luminance, near-black or near-white), and builds surfaceVariant as a 12-18% tint of the surface instead of assigning system_accent3_500.",
+      "rationale": "The baseline scheme pairs a light violet primary with a dark violet on-colour. Reusing that pair on a wallpaper-derived brown or orange accent made a checked switch's thumb nearly invisible (violet on brown) and left an unchecked switch track looking selected, because the raw accent was used as a 'surface variant'.",
+      "consequences": [
+        "MaterialPaletteTest asserts a contrast ratio >= 4.5 for six real and awkward accents in both directions, and that a tinted surface stays within 1.6:1 of its surface.",
+        "contrastingInk(), contrastRatio() and mix() are internal and covered directly.",
+        "The baseline light()/dark() palettes are unchanged."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/theme/MaterialPalette.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/theme/MaterialPaletteTest.kt"
+      ],
+      "symbols": ["contrastingInk", "contrastRatio", "mix", "dynamic"],
+      "see_also": ["BC-029"],
+      "do_not": [
+        "Do not hardcode an on-colour (for example 0xFF381E72) for a dynamic palette; the accent changes with the wallpaper.",
+        "Do not use a saturated system accent as a surface role."
+      ],
+      "ai_hint": "If a control's label or thumb looks invisible on a coloured background, check the on-colour against the actual background's luminance instead of the theme's role name."
+    },
+    {
+      "id": "BC-046",
+      "title": "Requests made before the native handle exists are cached and applied by initialize()",
+      "decision": "LvglEngine.setScreen/setStatusText/setBatteryLevel always record their value in a @Volatile field and forward it when nativeHandle is non-zero; initialize() re-applies the pending screen, status text and battery after nativeCreate() and after the app screens are registered. shutdown() clears them.",
+      "rationale": "LvglActivity sets its screen in onCreateLvgl(), which runs before the first surface creates the display and therefore before nativeCreate() returns a handle. The calls were dropped at the Kotlin boundary, so a cold start came up on the built-in home screen instead of the app's screen - intermittently, because it depended on whether the surface happened to exist first. The device walk only saw it because it force-stops between screens.",
+      "consequences": [
+        "A cold start of an app whose screen is set in onCreateLvgl() shows that screen, deterministically.",
+        "An app screen's status text set in onCreateLvgl() survives, instead of the status bar falling back to the device model.",
+        "The native side already cached pendingScreenId; the gap was the Kotlin early return."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/engine/LvglEngine.kt"
+      ],
+      "symbols": ["pendingScreenId", "pendingStatusText", "pendingBattery", "initialize"],
+      "see_also": ["BC-001"],
+      "do_not": [
+        "Do not forward a request only when nativeHandle != 0L without also caching it.",
+        "Do not clear the cached values in shutdown(); the next engine must not resurrect the previous app's screen."
+      ],
+      "ai_hint": "If a screen is right after a warm navigation but wrong after a cold start, look for a Kotlin call that returns early when the native handle is 0."
+    },
+    {
+      "id": "BC-047",
+      "title": "App screen ids are a process-wide registry, so they must be unique",
+      "decision": "AppScreenIdGuardTest scans app/src/main/java for every SCREEN_ID/SCREEN_* constant >= 1000 and fails when two declarations share an id (GuardRules.detectDuplicateAppScreenIds). The sample's ids were corrected to AppDemo 1000, Licenses 1001, Hybrid 1002/1006, Drawing 1003, FullBleed 1004, IME 1100.",
+      "rationale": "LvglUi.registerScreen() is process-wide. Drawing (1001) and Licenses (1001) replaced each other's tree, so unregistering one removed the other; Hybrid's second screen used 1003, the id the drawing screen is reached with through the resolver. The device walk then failed because the resumed activity built a different screen than the one whose id it expected.",
+      "consequences": [
+        "The id of an app screen and the resolver entry that starts its activity are the same number where possible, so the dynamic harness, the perf recipe and the resolver agree.",
+        "A duplicate id fails the unit/guard gate instead of showing up as a wrong screen on a device.",
+        "Only constants >= 1000 are considered: built-in screens 0..7 are not app screens."
+      ],
+      "files": [
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/GuardRules.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/AppScreenIdGuardTest.kt",
+        "app/src/main/java/com/lvgl/sample/DrawingSampleScreen.kt",
+        "app/src/main/java/com/lvgl/sample/HybridSampleActivity.kt"
+      ],
+      "symbols": ["detectDuplicateAppScreenIds", "SCREEN_ID"],
+      "see_also": ["BC-033"],
+      "do_not": [
+        "Do not reuse an app screen id for a second screen, not even temporarily.",
+        "Do not 'fix' a collision by reusing the same tree; each screen owns its id."
+      ],
+      "ai_hint": "When a resumed activity shows another screen's content, check for a duplicate app screen id before touching the display code."
+    },
+    {
+      "id": "BC-048",
+      "title": "A pending screen request survives a surface-size rebuild",
+      "decision": "rebuild_screen() clears engine->pendingScreenId only when the build it just performed satisfied that request (pendingScreenId == built_screen) or when nothing was pending. A surface size change, which stops the render thread and rebuilds the display, then builds the requested screen instead of the previous one.",
+      "rationale": "The built-in screens hide the status bar after launch (immersive), so the SurfaceView grows from 2216 to 2392 px and nativeInitDisplay() takes the size-change path: it stops the render thread, clears the task queue (dropping the queued rebuild for the requested screen) and rebuilds. It read pendingScreenId, but the first build of the previous screen had already reset it to -1, so it fell back to currentScreenId - the previous screen - and the requested screen never appeared. 4 of 6 cold starts were wrong before the fix.",
+      "consequences": [
+        "A cold start of any activity now builds its own screen; 20 of 20 cold starts across five screens were correct on the 1080x2392 device.",
+        "The task queue is still cleared on a size change, but the screen request no longer depends on it.",
+        "A request for a screen that fails to build stays pending and is retried by the next rebuild, instead of being silently replaced by the previous screen."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_port.cpp"
+      ],
+      "symbols": ["rebuild_screen", "pendingScreenId", "currentScreenId", "nativeInitDisplay"],
+      "see_also": ["BC-046", "BC-001"],
+      "do_not": [
+        "Do not reset pendingScreenId unconditionally after a build.",
+        "Do not move the screen request back into the task queue: it is cleared on every size change."
+      ],
+      "ai_hint": "When a screen is correct at first but reverts after rotation or after the status bar hides, check what the display rebuild used as its screen id."
     }
   ]
 }
