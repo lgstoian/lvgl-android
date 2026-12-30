@@ -270,23 +270,29 @@ foreach ($a in $activities) { Start-Activity $a }
 
 # --- The drawing hand must move in this artifact -----------------------------
 # A static dial means the frame callback was renamed away by R8 or never wired,
-# which is precisely the release-only failure this release fixed. Two captures
-# 2 s apart must differ: the hand sweeps 60 degrees in 2 s (12 s per revolution)
-# and the 1 Hz readout ticks.
-Start-Activity "com.lvgl.sample/.DrawingSampleActivity" "drawing-frame-a"
-Start-Sleep -Seconds 2
-Invoke-Native { & $adb shell screencap -p /sdcard/drawing-frame-b.png 2>&1 | Out-Null }
-Invoke-Native { & $adb pull /sdcard/drawing-frame-b.png (Join-Path $ScreenshotDir "drawing-frame-b.png") 2>&1 | Out-Null }
-$frameA = Join-Path $ScreenshotDir "drawing-frame-a.png"
-$frameB = Join-Path $ScreenshotDir "drawing-frame-b.png"
-if ((Test-Path $frameA) -and (Test-Path $frameB)) {
-    $hashA = (Get-FileHash $frameA -Algorithm SHA256).Hash
-    $hashB = (Get-FileHash $frameB -Algorithm SHA256).Hash
-    if ($hashA -eq $hashB) {
-        Fail "drawing screen did not change in 2 s: the frame callback is not running in this build"
+# which is precisely the release-only failure this release fixed.
+#
+# Three captures, 2 s apart, must not all be identical: a dead callback leaves
+# every frame the same, while a software-rendered emulator can stall for one
+# window (no frame presented between two captures), so a single stalled pair is
+# tolerated and only a callback that never runs fails the gate.
+Start-Activity "com.lvgl.sample/.DrawingSampleActivity" "drawing-frame-1"
+foreach ($frameIndex in 2, 3) {
+    Start-Sleep -Seconds 2
+    Invoke-Native { & $adb shell screencap -p /sdcard/drawing-frame-$frameIndex.png 2>&1 | Out-Null }
+    Invoke-Native { & $adb pull /sdcard/drawing-frame-$frameIndex.png (Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png") 2>&1 | Out-Null }
+}
+$frameHashes = @()
+foreach ($frameIndex in 1, 2, 3) {
+    $frame = Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png"
+    if (-not (Test-Path $frame)) {
+        Fail "drawing frame capture is missing: $frame"
+        continue
     }
-} else {
-    Fail "drawing frame captures are missing ($frameA / $frameB)"
+    $frameHashes += (Get-FileHash $frame -Algorithm SHA256).Hash
+}
+if ($frameHashes.Count -eq 3 -and @($frameHashes | Select-Object -Unique).Count -lt 2) {
+    Fail "drawing screen did not change across 3 captures: the frame callback is not running in this build"
 }
 
 # --- Tap a showcase tile (slow press so LVGL's input read period sees it) ---
