@@ -153,11 +153,12 @@ jobs:
         # No /dev/kvm on hosted runners: API 36 needs longer than the 10-minute
         # default to boot under software emulation.
         emulator-boot-timeout: 1500
-        # More RAM and two extra cores for the TCG-emulated system server; with
-        # the default 2 GB it can die between boot and the first instrumented
-        # run ("Starting 0 tests" / INSTRUMENTATION_ABORTED), and with it the
-        # runner fails before tools/ci-dynamic.sh can recover.
-        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
+        # More RAM than the 2 GB default (the TCG system server died between boot
+        # and the first instrumented run), but only two cores: this job builds the
+        # debug APK and the test APK while the emulator runs, and giving the
+        # emulator all four runner cores starves that build, which then fails in
+        # the runner's own post-boot steps before tools/ci-dynamic.sh can run.
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 2
         disable-animations: true
         script: sh tools/ci-dynamic.sh
     - name: Upload dynamic-test logs
@@ -205,6 +206,8 @@ jobs:
         arch: x86_64
         profile: pixel_5
         emulator-boot-timeout: 1500
+        # This job only runs the smoke (no Gradle build in-step), so it can keep
+        # four cores.
         emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 4
         disable-animations: true
         script: SMOKE_ONLY=1 sh tools/ci-dynamic.sh
