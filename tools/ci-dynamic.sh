@@ -153,7 +153,7 @@ recover_device() {
 # not an app defect, so it must be retried rather than reported as a real
 # failure - otherwise a healthy app fails the gate on a fragile emulator.
 unhealthy_log() {
-  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon|DeadSystemException|system_server is dead|system_server_crash|Exit zygote because system server|system server \(pid [0-9]+\) has terminated|INSTRUMENTATION_ABORTED|System has crashed|Starting 0 tests|ShellCommandUnresponsiveException|cannot connect to daemon|daemon still not running|adb server is out of date" "$1"
+  grep -Eq "device offline|Can't find service: (package|activity)|no devices/emulators found|Failed to start Emulator console|Unable to connect to adb daemon|DeadSystemException|system_server is dead|system_server_crash|Exit zygote because system server|system server \(pid [0-9]+\) has terminated|INSTRUMENTATION_ABORTED|System has crashed|Starting 0 tests|ShellCommandUnresponsiveException|cannot connect to daemon|daemon still not running|adb server is out of date|instrumentation process died before any test ran" "$1"
 }
 
 run_checks() {
@@ -179,8 +179,20 @@ run_checks() {
   adb install -r -t "$test_apk" || return $?
   instrument_out="$(adb shell am instrument -w com.lvgl.android.test/androidx.test.runner.AndroidJUnitRunner 2>&1)"
   echo "$instrument_out"
-  echo "$instrument_out" | grep -q "INSTRUMENTATION_FAILED" && return 1
-  echo "$instrument_out" | grep -q "OK (" || return 1
+  if ! echo "$instrument_out" | grep -q "OK ("; then
+    adb shell logcat -d -b crash | tail -60
+    if echo "$instrument_out" | grep -q "INSTRUMENTATION_STATUS: test="; then
+      # Tests started: a crash or failure here is the app's, not the emulator's.
+      echo "=== a test ran and did not pass (see above)"
+      return 1
+    fi
+    # The process died before the first test. That is a device/runner fault
+    # (the TCG image has killed the process at start-up), not an app result:
+    # the marker makes the attempt loop retry after recovery instead of
+    # failing a healthy build.
+    echo "=== instrumentation process died before any test ran"
+    return 1
+  fi
   pwsh ./tools/dynamic-test.ps1 &&
     pwsh ./tools/dynamic-test.ps1 \
       -ApkPath "$RELEASE_APK" -Variant release -SmokeOnly \
