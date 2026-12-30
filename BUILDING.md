@@ -70,7 +70,7 @@ class MyGame : LvglGameActivity() {
 ### Build Commands
 ```powershell
 # Build library + app
-cd "D:\Code\android lvgl"
+cd "<repo>"
 .\gradlew.bat assembleDebug --no-daemon
 
 # Install on emulator (per-ABI APKs are also produced)
@@ -82,7 +82,7 @@ adb shell am start -n com.lvgl.sample/.MainActivity
 
 ### Update LVGL Version
 ```powershell
-cd "D:\Code\android lvgl\lvgl"
+cd "<repo>\lvgl"
 git fetch --tags
 git checkout v9.7.0
 cd ..

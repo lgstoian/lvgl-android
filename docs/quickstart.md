@@ -22,8 +22,8 @@ Set the environment before building (Windows example from
 [BUILDING.md](../BUILDING.md)):
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
-$env:ANDROID_HOME = "D:\ASDK"
+$env:JAVA_HOME = "<path-to-a-jdk-17>"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
 ```
 
 ## 2. Start from the template

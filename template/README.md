@@ -42,7 +42,7 @@ the `lvgl-android` module directory (the module directory has no
 absolute or relative path of the framework repository root, for example:
 
 ```properties
-lvglAndroidPath=D:/Code/android lvgl
+lvglAndroidPath=/path/to/android-lvgl
 ```
 
 ## 4. Rename the package
@@ -60,8 +60,8 @@ The template uses `com.example.lvglapp`. To rename it:
 
 ```powershell
 # Set the toolchain (see BUILDING.md in the framework repository)
-$env:JAVA_HOME = "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
-$env:ANDROID_HOME = "D:\ASDK"
+$env:JAVA_HOME = "<path-to-a-jdk-17>"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
 
 .\gradlew.bat assembleDebug --no-daemon
 adb install -r app\build\outputs\apk\debug\app-debug.apk

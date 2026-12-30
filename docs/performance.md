@@ -69,25 +69,25 @@ Two device-side traps cost more time than the measurement itself:
 ```powershell
 # 0. Install the artifact being measured (release, never debug), and make the
 #    monitor's tag visible if the device silences logs.
-& "D:\ASDK\platform-tools\adb.exe" install -r app\build\outputs\apk\release\app-universal-release.apk
-& "D:\ASDK\platform-tools\adb.exe" shell setprop log.tag.LvglPerfMon I
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r app\build\outputs\apk\release\app-universal-release.apk
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell setprop log.tag.LvglPerfMon I
 
 # 1. Record the device configuration and the motion values actually polled.
-& "D:\ASDK\platform-tools\adb.exe" shell wm size
-& "D:\ASDK\platform-tools\adb.exe" shell wm density
-& "D:\ASDK\platform-tools\adb.exe" shell settings get global animator_duration_scale
-& "D:\ASDK\platform-tools\adb.exe" shell settings get global transition_animation_scale
-& "D:\ASDK\platform-tools\adb.exe" shell settings get global window_animation_scale
-& "D:\ASDK\platform-tools\adb.exe" shell dumpsys display | Select-String 'mRefreshRate'
-& "D:\ASDK\platform-tools\adb.exe" logcat -d -s LvglMotionConfig
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell wm size
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell wm density
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell settings get global animator_duration_scale
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell settings get global transition_animation_scale
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell settings get global window_animation_scale
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell dumpsys display | Select-String 'mRefreshRate'
+& "$env:ANDROID_HOME\platform-tools\adb.exe" logcat -d -s LvglMotionConfig
 
 # 2. Clear old logs, start the measured screen, exercise it for ~60 s.
-& "D:\ASDK\platform-tools\adb.exe" shell logcat -c
-& "D:\ASDK\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity --ei SMOKE_SCREEN 1003 --ez PERF true
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell logcat -c
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity --ei SMOKE_SCREEN 1003 --ez PERF true
 # ... interact for ~60 s ...
 
 # 3. Dump the monitor. Capture one line per completed one-second window.
-& "D:\ASDK\platform-tools\adb.exe" shell logcat -d -s LvglPerfMon
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell logcat -d -s LvglPerfMon
 ```
 
 Keep the monitor's `start()`/`stop()` calls in the app around the measured

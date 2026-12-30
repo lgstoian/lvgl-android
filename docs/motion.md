@@ -53,7 +53,7 @@ whole point of v1.3.0 is that the values come from the device.
 Poll results and applied values are logged at INFO. Check them with:
 
 ```powershell
-& "D:\ASDK\platform-tools\adb.exe" logcat -d -s "LvglMotionConfig"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" logcat -d -s "LvglMotionConfig"
 ```
 
 Fail-closed guards verify these call paths: `V130GuardTest` checks that the

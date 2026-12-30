@@ -39,6 +39,7 @@ screenshots/hardware/*
 !screenshots/hardware/v130/
 !screenshots/hardware/v141/
 !screenshots/hardware/v142/
+!screenshots/hardware/v143/
 screenshots/devtest/
 !screenshots/.gitkeep
 
@@ -47,7 +48,8 @@ screenshots/devtest/
 *.log
 
 
-# The v141/v142 performance logs are evidence, not scratch (they must win over
-# the *.log rule above).
+# The v141/v142/v143 performance logs are evidence, not scratch (they must win
+# over the *.log rule above).
 !screenshots/hardware/v141/perf/**/*.log
 !screenshots/hardware/v142/perf/**/*.log
+!screenshots/hardware/v143/perf/**/*.log

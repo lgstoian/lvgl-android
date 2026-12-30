@@ -1,4 +1,4 @@
-# Hardware smoke findings — Nubia Z2465N (adb 324450843961)
+# Hardware smoke findings — Nubia Z2465N
 
 > **Historical: this report covers the v1.1.0 build.** The FAILs below
 > (dead node callbacks, inert launcher taps, stale-screen-after-back and the

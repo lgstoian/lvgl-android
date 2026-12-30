@@ -145,19 +145,19 @@ android_lvgl/
 ## Environment Setup
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
-$env:ANDROID_HOME = "D:\ASDK"
+$env:JAVA_HOME = "<path-to-a-jdk-17>"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
 ```
 
 ## Building
 
 ```powershell
 # Set environment
-$env:JAVA_HOME = "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
-$env:ANDROID_HOME = "D:\ASDK"
+$env:JAVA_HOME = "<path-to-a-jdk-17>"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
 
 # Build
-cd "D:\Code\android lvgl"
+cd "<repo>"
 .\gradlew.bat assembleDebug --no-daemon
 ```
 
@@ -201,9 +201,9 @@ The fastest path is the copyable template:
 
 ```powershell
 # Copy template/ next to the framework checkout, then build and run.
-Copy-Item -Recurse template C:\src\MyLvglApp
-cd C:\src\MyLvglApp
-& "..\android lvgl\gradlew.bat" :app:assembleDebug
+Copy-Item -Recurse template <path-to-new-app>
+cd <path-to-new-app>
+& "<path-to-the-framework-checkout>\gradlew.bat" :app:assembleDebug
 ```
 
 Or scaffold a module in place with the Gradle plugin:

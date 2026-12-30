@@ -1,0 +1,37 @@
+[
+    {
+        "Screen":  "dashboard",
+        "Windows":  59,
+        "MedianFps":  58,
+        "LastFps":  58,
+        "Stats":  "Avg: 16ms | Min: 1ms | Max: 44ms | Total: 3475 frames"
+    },
+    {
+        "Screen":  "app_demo",
+        "Windows":  59,
+        "MedianFps":  58,
+        "LastFps":  58,
+        "Stats":  "Avg: 16ms | Min: 0ms | Max: 44ms | Total: 3472 frames"
+    },
+    {
+        "Screen":  "drawing",
+        "Windows":  50,
+        "MedianFps":  59,
+        "LastFps":  59,
+        "Stats":  "Avg: 16ms | Min: 6ms | Max: 34ms | Total: 2919 frames"
+    },
+    {
+        "Screen":  "full_bleed",
+        "Windows":  59,
+        "MedianFps":  60,
+        "LastFps":  60,
+        "Stats":  "Avg: 16ms | Min: 14ms | Max: 19ms | Total: 3555 frames"
+    },
+    {
+        "Screen":  "game",
+        "Windows":  59,
+        "MedianFps":  58,
+        "LastFps":  58,
+        "Stats":  "Avg: 16ms | Min: 14ms | Max: 43ms | Total: 3476 frames"
+    }
+]

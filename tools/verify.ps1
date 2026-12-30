@@ -88,7 +88,6 @@ function Resolve-Toolchain {
     $candidates = @()
     if ($JavaHome) { $candidates += $JavaHome }
     if ($env:JAVA_HOME) { $candidates += $env:JAVA_HOME }
-    $candidates += "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
     $java = $null
     foreach ($candidate in $candidates) {
         if ((Get-JavaMajor $candidate) -eq 17) { $java = $candidate; break }
@@ -97,7 +96,10 @@ function Resolve-Toolchain {
         $seen = ($candidates | ForEach-Object { "$(Get-JavaMajor $_) at $_" }) -join ", "
         throw "No JDK 17 found (looked at: $seen). Set -JavaHome or JAVA_HOME to JDK 17 (see AGENTS.md)."
     }
-    $android = if ($AndroidHome) { $AndroidHome } elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { "D:\ASDK" }
+    $android = if ($AndroidHome) { $AndroidHome } elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { "" }
+    if (-not $android) {
+        throw "ANDROID_HOME is not set. Set -AndroidHome or ANDROID_HOME to the SDK root (see AGENTS.md)."
+    }
     if (-not (Test-Path (Join-Path $android "platform-tools\adb.exe"))) {
         throw "Android SDK not found at '$android'. Set -AndroidHome or ANDROID_HOME (see AGENTS.md)."
     }

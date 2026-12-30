@@ -4,7 +4,7 @@
 
 **Before troubleshooting any build issues, read [ai-context.md](ai-context.md)** which documents all known quirks, oddities, and their resolutions discovered during development. Key issues include:
 
-- Emulator binary: `D:\ASDK\emulator\emulator.exe` (NOT `D:\ASDK\platform-tools\emulator.exe`)
+- Emulator binary: `$env:ANDROID_HOME\emulator\emulator.exe` (NOT `$env:ANDROID_HOME\platform-tools\emulator.exe`)
 - ADB unauthorized after key deletion: use `-wipe-data` flag
 - CMake `share/cmake-X.Y` directory missing from GitHub releases
 - Demo UI lives in `demo_ui.h/.cpp` (single source of truth); `lvgl_port.cpp` owns the engine + JNI only
@@ -66,10 +66,10 @@ This project is a **general Android framework** built on LVGL (Light and Versati
 
 Required tools:
 
-- **JDK 17**: `C:\Users\lgstoian\jdk-17\jdk-17.0.12`
-- **Android SDK**: `D:\ASDK`
-- **Android NDK**: `D:\ASDK\ndk\android-ndk-r26b` (r26b — must match for CMake 3.22.1 compatibility)
-- **CMake**: `D:\ASDK\cmake\3.22.1` (must have `share/cmake-3.22` directory)
+- **JDK 17**: `JAVA_HOME` must point at a JDK 17 (the build rejects other majors)
+- **Android SDK**: `ANDROID_HOME` points at the SDK root
+- **Android NDK**: `$env:ANDROID_HOME\ndk\android-ndk-r26b` (r26b — must match for CMake 3.22.1 compatibility)
+- **CMake**: `$env:ANDROID_HOME\cmake\3.22.1` (must have `share/cmake-3.22` directory)
 - **Gradle**: wrapper 8.11.1, Android Gradle Plugin 8.10.1, Kotlin 1.9.22
   (these versions support compileSdk/targetSdk 36; see the guard in the root
   `build.gradle.kts`)
@@ -77,8 +77,8 @@ Required tools:
 Set environment before building:
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\lgstoian\jdk-17\jdk-17.0.12"
-$env:ANDROID_HOME = "D:\ASDK"
+$env:JAVA_HOME = "<path-to-a-jdk-17>"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
 ```
 
 ## Build & Test Cycle
@@ -96,7 +96,7 @@ powershell -ExecutionPolicy Bypass -File tools/verify.ps1
 powershell -ExecutionPolicy Bypass -File tools/verify.ps1 -SkipRelease -SkipSmoke -SkipAsan
 
 # Build
-cd "D:\Code\android lvgl"
+cd "<repo>"
 .\gradlew.bat assembleDebug --no-daemon
 
 # Release artifact gates (build release first; fails on a missing ABI APK)
@@ -109,22 +109,21 @@ cd "D:\Code\android lvgl"
 .\gradlew.bat lintVitalRelease --no-daemon
 
 # Start emulator (wait 3+ minutes for boot)
-$env:ANDROID_HOME = "D:\ASDK"
-$env:ANDROID_AVD_HOME = "C:\Users\lgstoian\.android\avd"
-Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
+$env:ANDROID_AVD_HOME = "$env:USERPROFILE\.android\avd"
+Start-Process -FilePath "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
 
 # Wait for boot, then install & launch
-& "D:\ASDK\platform-tools\adb.exe" devices
-& "D:\ASDK\platform-tools\adb.exe" shell "getprop sys.boot_completed"
-& "D:\ASDK\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-universal-debug.apk
-& "D:\ASDK\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity
+& "$env:ANDROID_HOME\platform-tools\adb.exe" devices
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell "getprop sys.boot_completed"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-universal-debug.apk
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity
 
 # Capture screenshot
-& "D:\ASDK\platform-tools\adb.exe" shell screencap -p /sdcard/lvgl.png
-& "D:\ASDK\platform-tools\adb.exe" pull /sdcard/lvgl.png screenshots\test.png
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell screencap -p /sdcard/lvgl.png
+& "$env:ANDROID_HOME\platform-tools\adb.exe" pull /sdcard/lvgl.png screenshots\test.png
 
 # View LVGL logs
-& "D:\ASDK\platform-tools\adb.exe" logcat -d -s "LVGLPort"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" logcat -d -s "LVGLPort"
 
 # Release smoke: walk the release APK (the release workflow blocks on this)
 & powershell -File tools\dynamic-test.ps1 -ApkPath app\build\outputs\apk\release\app-universal-release.apk
@@ -359,7 +358,7 @@ other module's files. [BC-043]
 | Black screen | Check `lv_display_set_buffers()` called before `lv_display_set_flush_cb()` |
 | Touch not working | Verify `nativeTouchEvent` receives correct action codes (0=down, 1=up) |
 | Build downloads fail | Use `curl.exe -L -o` instead of `Invoke-WebRequest` for large files |
-| Emulator won't start | Use binary at `D:\ASDK\emulator\emulator.exe` not `platform-tools\emulator.exe` |
+| Emulator won't start | Use binary at `$env:ANDROID_HOME\emulator\emulator.exe` not `platform-tools\emulator.exe` |
 | ADB unauthorized | Wipe emulator with `-wipe-data`, then restart ADB server |
 | Slow emulator boot | Wait 3+ minutes, check `sys.boot_completed=1` |
 

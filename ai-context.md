@@ -6,13 +6,13 @@
 
 **Problem**: After killing the emulator process, it may not restart. `adb devices` shows no devices/emulators even after `adb start-server`.
 
-**Root Cause**: The `emulator.exe` binary is at `D:\ASDK\emulator\emulator.exe`. There is no `emulator.exe` under `D:\ASDK\platform-tools` (that directory only ships `adb.exe`), so the path that was being used did not exist.
+**Root Cause**: The `emulator.exe` binary is at `$env:ANDROID_HOME\emulator\emulator.exe`. There is no `emulator.exe` under `$env:ANDROID_HOME\platform-tools` (that directory only ships `adb.exe`), so the path that was being used did not exist.
 
 **Solution**: Start the emulator binary directly:
 ```powershell
-$env:ANDROID_HOME = "D:\ASDK"
-$env:ANDROID_AVD_HOME = "C:\Users\lgstoian\.android\avd"
-Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
+$env:ANDROID_AVD_HOME = "$env:USERPROFILE\.android\avd"
+Start-Process -FilePath "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
 ```
 
 ### ADB Unauthorized
@@ -39,7 +39,7 @@ Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "t
 
 **Solution**: Copy `share` from a working CMake install (e.g., auto-downloaded `3.22.1-2`):
 ```powershell
-Copy-Item "D:\ASDK\cmake\3.22.1-2\share" "D:\ASDK\cmake\3.22.1\" -Recurse -Force
+Copy-Item "$env:ANDROID_HOME\cmake\3.22.1-2\share" "$env:ANDROID_HOME\cmake\3.22.1\" -Recurse -Force
 ```
 
 ### NDK r26b + x86_64 Build
@@ -331,31 +331,31 @@ cd .. && git add lvgl && git commit -m "Update LVGL to vX.Y.Z"
 
 ### Start Emulator
 ```powershell
-$env:ANDROID_HOME = "D:\ASDK"
-$env:ANDROID_AVD_HOME = "C:\Users\lgstoian\.android\avd"
-Start-Process -FilePath "D:\ASDK\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
+$env:ANDROID_AVD_HOME = "$env:USERPROFILE\.android\avd"
+Start-Process -FilePath "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList "-avd", "test_avd", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect", "-wipe-data" -WindowStyle Hidden
 ```
 
 ### Wait for Boot
 ```powershell
-$env:ANDROID_HOME = "D:\ASDK"
-& "D:\ASDK\platform-tools\adb.exe" devices
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" devices
 # Wait until "1" is returned for sys.boot_completed
-& "D:\ASDK\platform-tools\adb.exe" shell "getprop sys.boot_completed"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell "getprop sys.boot_completed"
 ```
 
 ### Install & Run App
 ```powershell
-$env:ANDROID_HOME = "D:\ASDK"
-& "D:\ASDK\platform-tools\adb.exe" install -r "D:\Code\android lvgl\app\build\outputs\apk\debug\app-universal-debug.apk"
-& "D:\ASDK\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r "<repo>\app\build\outputs\apk\debug\app-universal-debug.apk"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell am start -n com.lvgl.sample/.MainActivity
 ```
 
 ### Capture Screenshot
 ```powershell
-$env:ANDROID_HOME = "D:\ASDK"
-& "D:\ASDK\platform-tools\adb.exe" shell screencap -p /sdcard/screenshot.png
-& "D:\ASDK\platform-tools\adb.exe" pull /sdcard/screenshot.png "D:\Code\android lvgl\screenshots\screenshot.png"
+$env:ANDROID_HOME = "<path-to-the-android-sdk>"
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell screencap -p /sdcard/screenshot.png
+& "$env:ANDROID_HOME\platform-tools\adb.exe" pull /sdcard/screenshot.png "<repo>\screenshots\screenshot.png"
 ```
 
 ## Guard Tests & Machine-Readable Comments (2026-10-31)
