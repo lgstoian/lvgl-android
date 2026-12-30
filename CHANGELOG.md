@@ -12,7 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 A release-engineering and evidence release. No new API. It makes the release
 repeatable (one command, one version source, a dry run before tagging), makes the
 published artifact prove the features it ships, and records measured performance
-from two physical devices including a forced high-refresh run. VersionCode 10.
+from a physical device, with the second device's rows carried over and labelled.
+The one pacing question that could not be verified is stated where it matters:
+the high-refresh observer has not been observed on a 90/120 Hz panel. VersionCode
+10.
 
 ### Fixed
 
