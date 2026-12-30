@@ -40,6 +40,9 @@ screenshots/hardware/*
 !screenshots/hardware/v141/
 !screenshots/hardware/v142/
 !screenshots/hardware/v143/
+# Raw per-run logcat dumps can name other packages on the test device; the
+# curated evidence is the PNGs, the verdict and the performance logs.
+screenshots/hardware/*/logcat.txt
 screenshots/devtest/
 !screenshots/.gitkeep
 
