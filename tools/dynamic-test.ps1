@@ -57,6 +57,30 @@ function Invoke-Native {
     try { return & $Action } finally { $ErrorActionPreference = $prev }
 }
 
+# screencap returns before the PNG is fully written, and on a software-rendered
+# emulator that gap is seconds. Wait (bounded) until the remote size stops
+# growing, then pull; retry the pull once. A capture that is silently missing
+# makes the walk fail on a healthy build.
+function Save-Capture {
+    param([string]$Remote, [string]$Local)
+    $lastSize = -1
+    for ($i = 0; $i -lt 20; $i++) {
+        $raw = (Invoke-Native { & $adb shell "stat -c %s $Remote" 2>&1 }) -join ""
+        if ($raw -match '^\s*(\d+)') {
+            $size = [int]$Matches[1]
+            if ($size -gt 0 -and $size -eq $lastSize) { break }
+            $lastSize = $size
+        }
+        Start-Sleep -Seconds 1
+    }
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        Invoke-Native { & $adb pull $Remote $Local 2>&1 | Out-Null }
+        if ((Test-Path $Local) -and (Get-Item $Local).Length -gt 0) { return $true }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+
 # --- Resolve and validate the artifact under test (before touching a device) ---
 $variantFromPath = $null
 if ($ApkPath -and $ApkPath -match '[\\/]apk[\\/](debug|release)[\\/]') { $variantFromPath = $Matches[1] }
@@ -317,7 +341,9 @@ function Start-Activity($component, $shotName = "") {
     if ("$captured" -notmatch [regex]::Escape($shotName)) {
         Fail "screencap produced no file for $component (the capture would be stale)"
     }
-    Invoke-Native { & $adb pull "/sdcard/$shotName.png" (Join-Path $ScreenshotDir "$shotName.png") 2>&1 | Out-Null }
+    if (-not (Save-Capture "/sdcard/$shotName.png" (Join-Path $ScreenshotDir "$shotName.png"))) {
+        Fail "could not pull the capture for $component (screencap wrote it, adb pull did not)"
+    }
 }
 
 $allActivities = @(
@@ -373,18 +399,33 @@ Start-Activity "com.lvgl.sample/.DrawingSampleActivity" "drawing-frame-1"
 foreach ($frameIndex in 2, 3, 4) {
     Start-Sleep -Seconds 2
     Invoke-Native { & $adb shell screencap -p /sdcard/drawing-frame-$frameIndex.png 2>&1 | Out-Null }
-    Invoke-Native { & $adb pull /sdcard/drawing-frame-$frameIndex.png (Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png") 2>&1 | Out-Null }
+    if (-not (Save-Capture "/sdcard/drawing-frame-$frameIndex.png" (Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png"))) {
+        Fail "could not pull drawing frame $frameIndex (screencap wrote it, adb pull did not)"
+    }
 }
 $frameHashes = @()
+$missingFrames = @()
 foreach ($frameIndex in 1, 2, 3, 4) {
     $frame = Join-Path $ScreenshotDir "drawing-frame-$frameIndex.png"
     if (-not (Test-Path $frame)) {
-        Fail "drawing frame capture is missing: $frame"
+        $missingFrames += $frame
         continue
     }
     $frameHashes += (Get-FileHash $frame -Algorithm SHA256).Hash
 }
-if ($frameHashes.Count -eq 4 -and @($frameHashes | Select-Object -Unique).Count -lt 2) {
+if ($missingFrames.Count -gt 0) {
+    # The pixel comparison needs all four captures. A capture that adb could
+    # not pull is a harness fault, not a dead callback: fall back to the render
+    # thread's own frame counter, which is the same evidence without screencap.
+    Write-Host "==> WARNING: drawing frames not pulled ($($missingFrames.Count)); using the render frame counter"
+    $pacing = (Invoke-Native { & $adb shell logcat -d -s LVGLPort 2>&1 }) -join "`n"
+    $counts = [regex]::Matches($pacing, 'pacing: frames=(\d+)') |
+        ForEach-Object { [int]$_.Groups[1].Value }
+    if ($counts.Count -lt 2 -or ($counts[-1] - $counts[0]) -lt 20) {
+        Fail "no drawing frame could be captured and the render thread frame counter did not advance ($($counts.Count) samples)"
+    }
+    Write-Host "==> render thread advanced $(($counts[-1]) - ($counts[0])) frames during the window"
+} elseif (@($frameHashes | Select-Object -Unique).Count -lt 2) {
     Fail "drawing screen did not change across 4 captures (8 s): the frame callback is not running in this build"
 }
 
@@ -411,7 +452,9 @@ foreach ($fraction in @(0.15, 0.22, 0.30, 0.38)) {
     Invoke-Native { & $adb shell input swipe $tapX $tapY $tapX $tapY 300 2>&1 | Out-Null }
     Start-Sleep -Seconds 3
     Invoke-Native { & $adb shell screencap -p /sdcard/showcase-window.png 2>&1 | Out-Null }
-    Invoke-Native { & $adb pull /sdcard/showcase-window.png $windowShot 2>&1 | Out-Null }
+    if (-not (Save-Capture "/sdcard/showcase-window.png" $windowShot)) {
+        Fail "could not pull the showcase window capture (screencap wrote it, adb pull did not)"
+    }
     if ((Test-Path $gridShot) -and (Test-Path $windowShot)) {
         $gridHash = (Get-FileHash $gridShot -Algorithm SHA256).Hash
         $windowHash = (Get-FileHash $windowShot -Algorithm SHA256).Hash
