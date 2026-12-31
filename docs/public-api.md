@@ -215,12 +215,40 @@ non-interactive.
 A rotated shape is rendered by LVGL into a layer sized to that shape, so its
 pivot must lie **inside its own bounds** or the rotated result is clipped.
 
+Inside a canvas, `group(x, y, widthDp, heightDp, id, rotationDeg, pivotX, pivotY, scale, opacity, visible) { ... }`
+builds a transformable [LvglNode.Group](#lvgglnode) whose children use group-local
+coordinates. A group moves, rotates, scales and fades as one object, so an
+assembly such as a die body, pips and numeral animates as a unit. Its pivot is
+group-local and defaults to the centre.
+
+### `LvglTimeline` / `LvglTrack`
+
+Native animation data for app screens. Build tracks for translation, rotation,
+scale, opacity and discrete visibility, then call
+`LvglUi.playAnimation(screenId, timeline)` once. The toolkit interpolates the
+timeline on the LVGL render thread and emits `LvglUiEvent.AnimationEnd(tag)` after
+the final frame; `LvglUi.cancelAnimations(screenId)` stops it. The app is not
+called per frame.
+
+```kotlin
+LvglUi.playAnimation(1000, LvglTimeline("roll-1", listOf(
+    LvglTrack("die", LvglAnimProperty.ROTATION, -720f, 0f, 30, 800, LvglEasing.OUT_CUBIC),
+    LvglTrack("dieFace", LvglAnimProperty.VISIBILITY, 0f, 1f, startMs = 820, durationMs = 0),
+)))
+```
+
+Tracks run independently; consecutive tracks on the same node and property let a
+bounce take over after the first motion completes. `LvglUiEvent.AnimationCancelled`
+is delivered when a running timeline is replaced or left before completion.
+Screen rebuilds and `ui_reset_app_screen()` cancel timelines silently before
+freeing their LVGL objects.
+
 ### `LvglNode`
 
 Sealed hierarchy of the supported node types: `Column`, `Row`, `Label`,
 `Button`, `Slider`, `Switch`, `Checkbox`, `Progress`, `Arc`, `Dropdown`,
-`Divider`, `Spacer`, `Canvas`, and the drawing shapes `Circle`, `Rect`, `Line`,
-`ArcShape`, `Polygon` and `Text` (all under `LvglNode.Shape`).
+`Divider`, `Spacer`, `Group`, `Canvas`, and the drawing shapes `Circle`, `Rect`,
+`Line`, `ArcShape`, `Polygon` and `Text` (all under `LvglNode.Shape`).
 
 `ArcShape` is named separately from `Arc` because `Arc` is the Material radial
 gauge; the two are unrelated.
@@ -236,7 +264,8 @@ space.
 ### `LvglUiEvent` / `LvglUiListener`
 
 Events emitted by app-defined nodes: `Click(nodeId)`, `ValueChanged(nodeId,
-value)`, `Toggled(nodeId, checked)` and `Selected(nodeId, index)`.
+value)`, `Toggled(nodeId, checked)`, `Selected(nodeId, index)`,
+`AnimationEnd(tag)` and `AnimationCancelled(tag)`.
 `LvglUi.listener` receives them with the screen id. `LvglUiEventReceiver` is the
 lower-level interface (`onUiEvent(screenId, nodeId, type, value)`) that the
 engine installs for node dispatch.

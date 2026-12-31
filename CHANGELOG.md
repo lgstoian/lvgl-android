@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Transformable canvas groups and native timelines.** `CanvasScope.group(...)`
+  creates a transformable LVGL group with group-local coordinates and pivot;
+  `LvglTimeline`/`LvglTrack` describe translation, rotation, scale, opacity and
+  discrete visibility; `LvglUi.playAnimation()` sends the timeline once and the
+  toolkit ticks it on the LVGL render thread, emitting
+  `LvglUiEvent.AnimationEnd` after the final frame. No Kotlin callback runs per
+  frame. [BC-049]
+- Native timeline and group wire-format tests (`LvglTimelineTest`).
+
+### Fixed
+
+- **`fillWidth` buttons in a row.** A `fillWidth = true` button always received
+  `width: 100%`; inside a flex row the first button consumed the line and its
+  siblings disappeared. Row buttons now use `flex_grow(1)`; column buttons keep
+  full width. Found while building RollTheD's dice builder and settings.
+
 ## [1.4.3] - 2026-12-30
 
 The release that finishes what 1.4.2 left open: the shipped template is now

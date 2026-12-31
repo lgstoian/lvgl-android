@@ -1034,6 +1034,33 @@
         "Do not move the screen request back into the task queue: it is cleared on every size change."
       ],
       "ai_hint": "When a screen is correct at first but reverts after rotation or after the status bar hides, check what the display rebuild used as its screen id."
+    },
+    {
+      "id": "BC-049",
+      "title": "App-screen motion runs as native timelines over canvas groups",
+      "decision": "LvglUi gains transformable canvas groups and LvglTimeline. LvglUi.playAnimation() sends the timeline once; an lv_timer on the LVGL render thread interpolates translation, rotation, scale, opacity and discrete visibility and emits animEnd after the final frame. Animations never call back into Kotlin per frame.",
+      "rationale": "A die is an assembly of a body, pips/numeral and faces. The old canvas could only transform each shape independently, clipped a shape whose pivot was outside its bounds, and required Kotlin to send JSON every frame to animate. Grouping children under one LVGL object lets one layer transform as a unit; running the clock natively avoids bridge traffic and makes motion part of LVGL.",
+      "consequences": [
+        "A group is decorative and uses group-local coordinates with a local pivot inside its bounds.",
+        "Playing a new timeline cancels the active one and resets every group to its built state; screen builds and resets cancel timelines silently.",
+        "Completion and cancellation arrive as typed UI events; the app is responsible for cancelling or settling on pause and configuration changes.",
+        "fillWidth buttons in flex rows grow equally instead of taking 100 percent width and hiding their siblings."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglTimeline.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglUi.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglJson.kt",
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp",
+        "lvgl-android/src/main/cpp/lvgl_port.cpp"
+      ],
+      "symbols": ["LvglTimeline", "LvglTrack", "playAnimation", "build_group", "apply_timeline_at", "ui_play_timeline"],
+      "see_also": ["BC-033", "BC-039", "BC-040"],
+      "do_not": [
+        "Do not move timeline interpolation into a Kotlin per-frame callback.",
+        "Do not let timeline state outlive the screen that owns its objects: ui_build_app_screen and ui_reset_app_screen cancel timers first.",
+        "Do not set a fillWidth button to 100 percent width inside a flex row."
+      ],
+      "ai_hint": "When dice, dials or any multi-shape assembly must move as one object, build it from a canvas group and drive it with LvglTimeline instead of updating shapes per frame."
     }
   ]
 }

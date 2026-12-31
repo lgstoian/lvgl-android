@@ -1648,6 +1648,28 @@ Java_com_lvgl_android_engine_LvglEngine_nativeUpdateNode(JNIEnv* env, jobject /*
 }
 
 JNIEXPORT void JNICALL
+Java_com_lvgl_android_engine_LvglEngine_nativePlayTimeline(JNIEnv* env, jobject /*thiz*/,
+                                                           jlong handle, jint screen_id,
+                                                           jstring json) {
+    auto* engine = fromHandle(handle);
+    if (!engine) return;
+    const char* j = json ? env->GetStringUTFChars(json, nullptr) : nullptr;
+    std::string spec(j ? j : "");
+    if (j) env->ReleaseStringUTFChars(json, j);
+    scheduleTask(engine, [screen_id = static_cast<int>(screen_id), spec = std::move(spec)]() {
+        ui_play_timeline(screen_id, spec.c_str());
+    });
+}
+
+JNIEXPORT void JNICALL
+Java_com_lvgl_android_engine_LvglEngine_nativeCancelTimelines(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                              jlong handle, jint /*screen_id*/) {
+    auto* engine = fromHandle(handle);
+    if (!engine) return;
+    scheduleTask(engine, []() { ui_cancel_timelines(); });
+}
+
+JNIEXPORT void JNICALL
 Java_com_lvgl_android_engine_LvglEngine_nativeSetUiListener(JNIEnv* env, jobject /*thiz*/,
                                                             jlong /*handle*/,
                                                             jobject listener) {

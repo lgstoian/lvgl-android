@@ -63,6 +63,8 @@ object LvglUi {
             "value" -> LvglUiEvent.ValueChanged(nodeId, value)
             "toggle" -> LvglUiEvent.Toggled(nodeId, value != 0)
             "select" -> LvglUiEvent.Selected(nodeId, value)
+            "animEnd" -> LvglUiEvent.AnimationEnd(nodeId)
+            "animCancel" -> LvglUiEvent.AnimationCancelled(nodeId)
             else -> null
         }
         if (event != null) {
@@ -157,6 +159,22 @@ object LvglUi {
     /** Removes a previously registered internal state observer. */
     internal fun removeObserver(observer: LvglUiObserver) {
         observers.remove(observer)
+    }
+
+    /**
+     * Plays a native animation timeline on an already-built screen.
+     *
+     * The timeline is data: the toolkit ticks it on the LVGL render thread,
+     * updates the LVGL objects and emits [LvglUiEvent.AnimationEnd] when the
+     * final frame has been applied. The app is not called per frame.
+     */
+    fun playAnimation(screenId: Int, timeline: LvglTimeline) {
+        LvglEngine.instance.playTimeline(screenId, LvglJson.encodeTimeline(timeline))
+    }
+
+    /** Cancels the active native timeline for [screenId], if any. */
+    fun cancelAnimations(screenId: Int) {
+        LvglEngine.instance.cancelTimelines(screenId)
     }
 
     /**
@@ -270,6 +288,7 @@ object LvglUi {
                 when (node) {
                     is LvglNode.Column -> walk(node.children)
                     is LvglNode.Row -> walk(node.children)
+                    is LvglNode.Group -> walk(node.children)
                     else -> {}
                 }
             }

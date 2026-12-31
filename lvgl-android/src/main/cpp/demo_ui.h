@@ -316,6 +316,9 @@ void ui_unregister_app_screen(int screen_id);
 void ui_reset_app_screen();
 bool ui_build_app_screen(int screen_id, int dpi);
 void ui_update_node(int screen_id, const char* node_id, const char* json);
+/* Native timelines: parsed and executed on the LVGL thread. */
+void ui_play_timeline(int screen_id, const char* json);
+void ui_cancel_timelines();
 
 /* Release the allocations a drawing shape handed to LVGL by pointer: gradient
  * descriptors, polygon pixel buffers and lv_line point arrays. Called from

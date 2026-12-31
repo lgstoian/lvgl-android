@@ -116,6 +116,20 @@ internal object LvglJson {
                 o.put("t", "spacer")
                 o.put("size", node.sizeDp)
             }
+            is LvglNode.Group -> {
+                o.put("t", "group")
+                o.put("x", node.x)
+                o.put("y", node.y)
+                o.put("w", node.widthDp)
+                o.put("h", node.heightDp)
+                o.put("rot", node.rotationDeg)
+                o.put("px", node.pivotX)
+                o.put("py", node.pivotY)
+                o.put("scale", node.scale)
+                o.put("opa", node.opacity)
+                o.put("visible", node.visible)
+                o.putRaw("children", childArray(node.children))
+            }
             is LvglNode.Canvas -> {
                 o.put("t", "canvas")
                 o.put("w", node.widthDp)
@@ -260,6 +274,27 @@ internal object LvglJson {
         val arr = JsonArray()
         children.forEach { arr.add(encodeNode(it)) }
         return arr.toString()
+    }
+
+    /** Encodes a [LvglTimeline] for the native animation engine. */
+    internal fun encodeTimeline(timeline: LvglTimeline): String {
+        val root = JsonObject()
+        root.put("tag", timeline.tag)
+        root.put("duration", timeline.totalDurationMs.coerceAtLeast(0))
+        val tracks = JsonArray()
+        timeline.tracks.forEach { track ->
+            val t = JsonObject()
+            t.put("node", track.nodeId)
+            t.put("prop", track.property.wire)
+            t.put("from", track.from)
+            t.put("to", track.to)
+            t.put("start", track.startMs.coerceAtLeast(0))
+            t.put("dur", track.durationMs.coerceAtLeast(0))
+            t.put("ease", track.easing.wire)
+            tracks.add(t.toString())
+        }
+        root.putRaw("tracks", tracks.toString())
+        return root.toString()
     }
 }
 

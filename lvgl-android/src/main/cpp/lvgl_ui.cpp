@@ -18,11 +18,13 @@
 #include "demo_ui.h"
 
 #include <android/log.h>
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -60,6 +62,47 @@ static std::map<lv_obj_t*, std::string> g_nodeIds;
 /* Reverse map for O(1) updates from Kotlin. */
 static std::map<std::string, lv_obj_t*> g_idToNode;
 
+/* Native timeline state. All access is on the LVGL thread. */
+struct AnimBase {
+    int   x = 0, y = 0;
+    float rot = 0.f;
+    float scale = 1.f;
+    int   opa = 255;
+    bool  visible = true;
+};
+static std::map<std::string, AnimBase> g_animBase;
+
+enum class AnimProp { X, Y, ROT, SCALE, OPA, VIS };
+enum class AnimEase { LINEAR, OUT_QUAD, OUT_CUBIC, IN_OUT_SINE, OUT_BACK, OUT_BOUNCE };
+
+struct AnimTrack {
+    std::string node;
+    AnimProp    prop = AnimProp::X;
+    float       from = 0.f, to = 0.f;
+    int         start_ms = 0, duration_ms = 0;
+    AnimEase    ease = AnimEase::OUT_CUBIC;
+};
+
+struct NativeTimeline {
+    int                    screen_id = -1;
+    std::string            tag;
+    int                    duration_ms = 0;
+    uint32_t               start_tick = 0;
+    lv_timer_t*            timer = nullptr;
+    std::vector<AnimTrack> tracks;
+};
+static std::vector<std::unique_ptr<NativeTimeline>> g_timelines;
+
+static void cancel_timelines_silent() {
+    for (auto& t : g_timelines) {
+        if (t && t->timer) {
+            lv_timer_delete(t->timer);
+            t->timer = nullptr;
+        }
+    }
+    g_timelines.clear();
+}
+
 void ui_register_app_screen(int screen_id, const char* title, bool show_back,
                             bool full_bleed, const char* json) {
     AppScreen s;
@@ -80,8 +123,10 @@ void ui_reset_app_screen() {
     /* The screen object (and every node on it) is freed by the next build.
      * Clear both maps and the owning screen id so ui_update_node() cannot
      * touch a stale lv_obj_t* after switching to a built-in screen. */
+    cancel_timelines_silent();
     g_nodeIds.clear();
     g_idToNode.clear();
+    g_animBase.clear();
     g_currentAppScreen = -1;
 }
 
@@ -142,6 +187,8 @@ void ui_release_draw_resources() {
 }
 
 namespace {
+
+static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent);
 
 struct JsonParser {
     /* The text must outlive the parser. Every caller passes either a named
@@ -863,6 +910,58 @@ static lv_obj_t* build_shape(lv_obj_t* parent, const JsonValue& node, const std:
     return nullptr;
 }
 
+/* A transformable group inside a canvas. Children use group-local coordinates.
+ * The group is one LVGL object: rotating/scaling it transforms the layer that
+ * contains its children, so an assembly (a die and its pips) moves as one.
+ * Its pivot is group-local and therefore always inside the layer, which avoids
+ * the clipping trap individual shapes hit when rotated about a remote point. */
+static lv_obj_t* build_group(const JsonValue& node, lv_obj_t* parent) {
+    const int x = shape_px(node.get("x").asFloat());
+    const int y = shape_px(node.get("y").asFloat());
+    const int w = shape_px(node.get("w").asFloat());
+    const int h = shape_px(node.get("h").asFloat());
+    lv_obj_t* g = shape_obj(parent, x, y, w > 0 ? w : 1, h > 0 ? h : 1);
+    lv_obj_set_layout(g, LV_LAYOUT_NONE);
+    lv_obj_set_style_radius(g, 0, 0);
+    lv_obj_set_style_pad_all(g, 0, 0);
+    lv_obj_set_style_clip_corner(g, false, 0);
+    lv_obj_set_scrollbar_mode(g, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_add_flag(g, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+
+    const float rot = node.get("rot").asFloat(0.f);
+    if (rot != 0.f) {
+        lv_obj_set_style_transform_rotation(g, static_cast<int32_t>(std::lround(rot * 10.f)), 0);
+    }
+    const float scale = node.get("scale").asFloat(1.f);
+    if (scale != 1.f) {
+        const int32_t s = static_cast<int32_t>(std::lround(scale * 256.f));
+        lv_obj_set_style_transform_scale_x(g, s, 0);
+        lv_obj_set_style_transform_scale_y(g, s, 0);
+    }
+    /* Pivot is local to the group; style coordinates are local too. */
+    lv_obj_set_style_transform_pivot_x(g, shape_px(node.get("px").asFloat(node.get("w").asFloat() / 2.f)), 0);
+    lv_obj_set_style_transform_pivot_y(g, shape_px(node.get("py").asFloat(node.get("h").asFloat() / 2.f)), 0);
+
+    int opa = node.get("opa").asInt(255);
+    opa = opa < 0 ? 0 : (opa > 255 ? 255 : opa);
+    lv_obj_set_style_opa(g, static_cast<lv_opa_t>(opa), 0);
+    const bool visible = node.get("visible").asBool(true);
+    if (!visible) lv_obj_add_flag(g, LV_OBJ_FLAG_HIDDEN);
+
+    const std::string id = node.get("id").asString();
+    if (!id.empty()) {
+        AnimBase b;
+        b.x = x; b.y = y; b.rot = rot; b.scale = scale; b.opa = opa; b.visible = visible;
+        g_animBase[id] = b;
+    }
+
+    const JsonValue& children = node.get("children");
+    if (children.type == JsonValue::Array) {
+        for (const auto& child : children.arr) build_node(child, g);
+    }
+    return g;
+}
+
 /* An absolute-coordinate drawing surface: no layout, no padding, no chrome. */
 static lv_obj_t* build_canvas(const JsonValue& node, lv_obj_t* parent) {
     const int w = shape_px(node.get("w").asFloat());
@@ -896,8 +995,6 @@ static lv_obj_t* build_canvas(const JsonValue& node, lv_obj_t* parent) {
 /* -------------------------------------------------------------------------- */
 /* Node builder                                                               */
 /* -------------------------------------------------------------------------- */
-
-static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent);
 
 static void build_children(const JsonValue& node, lv_obj_t* parent) {
     for (const auto& child : node.arr) {
@@ -955,7 +1052,17 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         else if (style == "text")      s = UI_BUTTON_TEXT;
         obj = ui_make_button(parent, node.get("text").asString().c_str(), s,
                              node.get("danger").asBool());
-        if (node.get("fill").asBool()) lv_obj_set_width(obj, LV_PCT(100));
+        if (node.get("fill").asBool()) {
+            /* A width of 100% is right in a column, but in a flex ROW it makes
+             * the first button consume the whole line and the siblings vanish.
+             * In a row, grow equally instead. */
+            const lv_flex_flow_t flow = lv_obj_get_style_flex_flow(parent, LV_PART_MAIN);
+            const bool in_row = flow == LV_FLEX_FLOW_ROW || flow == LV_FLEX_FLOW_ROW_WRAP ||
+                                flow == LV_FLEX_FLOW_ROW_REVERSE ||
+                                flow == LV_FLEX_FLOW_ROW_WRAP_REVERSE;
+            if (in_row) lv_obj_set_flex_grow(obj, 1);
+            else        lv_obj_set_width(obj, LV_PCT(100));
+        }
         lv_obj_add_event_cb(obj, ui_node_event, LV_EVENT_CLICKED, nullptr);
     } else if (type == "slider") {
         obj = ui_make_slider(parent, node.get("value").asInt(0));
@@ -1009,6 +1116,8 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         obj = build_canvas(node, parent);
         const JsonValue& children = node.get("children");
         if (children.type == JsonValue::Array) build_children(children, obj);
+    } else if (type == "group") {
+        obj = build_group(node, parent);
     } else {
         /* Drawing shapes: circle, rect, line, arcshape, polygon, text. */
         obj = build_shape(parent, node, type);
@@ -1082,6 +1191,231 @@ static void apply_update(lv_obj_t* obj, const JsonValue& v) {
     }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Native animation timelines                                                 */
+/* -------------------------------------------------------------------------- */
+/*
+ * A timeline is data sent once from Kotlin. An LVGL timer on the render thread
+ * advances it, applies the interpolated properties to real LVGL objects and
+ * emits "animEnd" after the final frame. There is no per-frame JNI traffic.
+ * Supported targets are canvas groups; translation offsets are dp relative to
+ * the built position and rotation/scale/opacity are absolute values.
+ *
+ * @breadcrumb BC-049
+ */
+
+static float ease_anim(AnimEase e, float t) {
+    t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
+    switch (e) {
+        case AnimEase::LINEAR:
+            return t;
+        case AnimEase::OUT_QUAD:
+            return 1.f - (1.f - t) * (1.f - t);
+        case AnimEase::IN_OUT_SINE:
+            return -(std::cos(3.14159265f * t) - 1.f) / 2.f;
+        case AnimEase::OUT_BACK: {
+            const float c1 = 1.70158f;
+            const float u = t - 1.f;
+            return 1.f + (c1 + 1.f) * u * u * u + c1 * u * u;
+        }
+        case AnimEase::OUT_BOUNCE: {
+            const float n1 = 7.5625f, d1 = 2.75f;
+            if (t < 1.f / d1) return n1 * t * t;
+            if (t < 2.f / d1) { t -= 1.5f / d1; return n1 * t * t + 0.75f; }
+            if (t < 2.5f / d1) { t -= 2.25f / d1; return n1 * t * t + 0.9375f; }
+            t -= 2.625f / d1;
+            return n1 * t * t + 0.984375f;
+        }
+        case AnimEase::OUT_CUBIC:
+        default: {
+            const float u = 1.f - t;
+            return 1.f - u * u * u;
+        }
+    }
+}
+
+struct AnimNodeState {
+    float dx = 0.f, dy = 0.f;
+    float rot = 0.f, scale = 1.f;
+    int   opa = 255;
+    bool  visible = true;
+};
+
+static void apply_anim_state(lv_obj_t* obj, const AnimBase& base, const AnimNodeState& st) {
+    if (!obj) return;
+    lv_obj_set_pos(obj, base.x + shape_px(st.dx), base.y + shape_px(st.dy));
+    lv_obj_set_style_transform_rotation(
+        obj, static_cast<int32_t>(std::lround((base.rot + st.rot) * 10.f)), 0);
+    const float sc = base.scale * st.scale;
+    const int32_t s = static_cast<int32_t>(std::lround(sc * 256.f));
+    lv_obj_set_style_transform_scale_x(obj, s, 0);
+    lv_obj_set_style_transform_scale_y(obj, s, 0);
+    int opa = st.opa < 0 ? 0 : (st.opa > 255 ? 255 : st.opa);
+    lv_obj_set_style_opa(obj, static_cast<lv_opa_t>(opa), 0);
+    if (st.visible) lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    else            lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* Applies the timeline at [elapsed] ms. At the final frame this is called with
+ * elapsed == duration so every track lands on its exact end value. */
+static void apply_timeline_at(NativeTimeline& tl, uint32_t elapsed, bool final_frame) {
+    std::map<std::string, AnimNodeState> states;
+    for (const auto& tr : tl.tracks) {
+        if (tr.node.empty()) continue;
+        auto base_it = g_animBase.find(tr.node);
+        if (base_it == g_animBase.end()) continue;
+        const auto inserted = states.emplace(tr.node, AnimNodeState{});
+        if (inserted.second) {
+            inserted.first->second.opa = base_it->second.opa;
+            inserted.first->second.visible = base_it->second.visible;
+        }
+        auto& st = inserted.first->second;
+        const int start = tr.start_ms < 0 ? 0 : tr.start_ms;
+        if (!final_frame && elapsed < static_cast<uint32_t>(start)) continue;
+        float p = 1.f;
+        if (tr.duration_ms > 0 && !final_frame) {
+            const uint32_t rel = elapsed - static_cast<uint32_t>(start);
+            p = static_cast<float>(rel) / static_cast<float>(tr.duration_ms);
+            if (p > 1.f) p = 1.f;
+        }
+        const float e = (tr.prop == AnimProp::VIS) ? p : ease_anim(tr.ease, p);
+        const float value = (tr.prop == AnimProp::VIS) ? tr.to : (tr.from + (tr.to - tr.from) * e);
+        switch (tr.prop) {
+            case AnimProp::X: st.dx = value; break;
+            case AnimProp::Y: st.dy = value; break;
+            case AnimProp::ROT: st.rot = value; break;
+            case AnimProp::SCALE: st.scale = value; break;
+            case AnimProp::OPA: st.opa = static_cast<int>(std::lround(value)); break;
+            case AnimProp::VIS:
+                /* Discrete: the switch happens as soon as the track's start is reached. */
+                st.visible = tr.to > 0.5f;
+                break;
+        }
+    }
+    for (auto& kv : states) {
+        auto base_it = g_animBase.find(kv.first);
+        auto obj_it = g_idToNode.find(kv.first);
+        if (base_it == g_animBase.end() || obj_it == g_idToNode.end()) continue;
+        apply_anim_state(obj_it->second, base_it->second, kv.second);
+    }
+}
+
+/* Resets every animatable node to its built state before a new timeline. */
+static void reset_anim_nodes() {
+    for (const auto& kv : g_animBase) {
+        auto obj_it = g_idToNode.find(kv.first);
+        if (obj_it == g_idToNode.end()) continue;
+        AnimNodeState base;
+        base.opa = kv.second.opa;
+        base.visible = kv.second.visible;
+        apply_anim_state(obj_it->second, kv.second, base);
+    }
+}
+
+static void timeline_timer_cb(lv_timer_t* timer) {
+    auto* tl = static_cast<NativeTimeline*>(lv_timer_get_user_data(timer));
+    if (!tl || g_timelines.empty()) return;
+    const uint32_t elapsed = lv_tick_elaps(tl->start_tick);
+    if (elapsed >= static_cast<uint32_t>(tl->duration_ms) || tl->duration_ms <= 0) {
+        apply_timeline_at(*tl, static_cast<uint32_t>(tl->duration_ms), true);
+        const int screen_id = tl->screen_id;
+        const std::string tag = tl->tag;
+        /* Detach before emitting: the app may start the next timeline from the
+         * completion callback, and this object must no longer be in the list. */
+        for (auto it = g_timelines.begin(); it != g_timelines.end(); ++it) {
+            if (it->get() == tl) {
+                lv_timer_delete((*it)->timer);
+                (*it)->timer = nullptr;
+                g_timelines.erase(it);
+                break;
+            }
+        }
+        ui_emit_event(screen_id, tag.c_str(), "animEnd", 0);
+        return;
+    }
+    apply_timeline_at(*tl, elapsed, false);
+}
+
+static AnimProp parse_anim_prop(const std::string& p, bool& ok) {
+    ok = true;
+    if (p == "x") return AnimProp::X;
+    if (p == "y") return AnimProp::Y;
+    if (p == "rot") return AnimProp::ROT;
+    if (p == "scale") return AnimProp::SCALE;
+    if (p == "opa") return AnimProp::OPA;
+    if (p == "vis") return AnimProp::VIS;
+    ok = false;
+    return AnimProp::X;
+}
+
+static AnimEase parse_anim_ease(const std::string& e) {
+    if (e == "linear") return AnimEase::LINEAR;
+    if (e == "outQuad") return AnimEase::OUT_QUAD;
+    if (e == "inOutSine") return AnimEase::IN_OUT_SINE;
+    if (e == "outBack") return AnimEase::OUT_BACK;
+    if (e == "outBounce") return AnimEase::OUT_BOUNCE;
+    return AnimEase::OUT_CUBIC;
+}
+
+static void cancel_timeline_for(int screen_id) {
+    for (auto it = g_timelines.begin(); it != g_timelines.end();) {
+        if ((*it)->screen_id == screen_id) {
+            if ((*it)->timer) lv_timer_delete((*it)->timer);
+            it = g_timelines.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+static void play_timeline_impl(int screen_id, const char* json) {
+    if (screen_id != g_currentAppScreen || !json) return;
+    JsonParser parser(json);
+    const JsonValue root = parser.parse();
+    if (root.type != JsonValue::Object) return;
+
+    cancel_timeline_for(screen_id);
+    reset_anim_nodes();
+
+    auto tl = std::make_unique<NativeTimeline>();
+    tl->screen_id = screen_id;
+    tl->tag = root.get("tag").asString("");
+    tl->duration_ms = static_cast<int>(root.get("duration").asInt(0));
+    if (tl->duration_ms < 0) tl->duration_ms = 0;
+
+    const JsonValue& tracks = root.get("tracks");
+    if (tracks.type == JsonValue::Array) {
+        for (const auto& t : tracks.arr) {
+            if (t.type != JsonValue::Object) continue;
+            AnimTrack tr;
+            tr.node = t.get("node").asString("");
+            bool ok = false;
+            tr.prop = parse_anim_prop(t.get("prop").asString(""), ok);
+            if (!ok || tr.node.empty()) continue;
+            if (g_animBase.find(tr.node) == g_animBase.end() ||
+                g_idToNode.find(tr.node) == g_idToNode.end()) continue;
+            tr.from = t.get("from").asFloat(0.f);
+            tr.to = t.get("to").asFloat(0.f);
+            tr.start_ms = static_cast<int>(t.get("start").asInt(0));
+            tr.duration_ms = static_cast<int>(t.get("dur").asInt(0));
+            if (tr.start_ms < 0) tr.start_ms = 0;
+            if (tr.duration_ms < 0) tr.duration_ms = 0;
+            tr.ease = parse_anim_ease(t.get("ease").asString("outCubic"));
+            tl->tracks.push_back(std::move(tr));
+        }
+    }
+    if (tl->tracks.empty()) {
+        ui_emit_event(screen_id, tl->tag.c_str(), "animEnd", 0);
+        return;
+    }
+
+    tl->start_tick = lv_tick_get();
+    NativeTimeline* raw = tl.get();
+    g_timelines.push_back(std::move(tl));
+    raw->timer = lv_timer_create(timeline_timer_cb, 10, raw);
+    lv_timer_ready(raw->timer);
+}
+
 } /* namespace */
 
 void ui_update_node(int screen_id, const char* node_id, const char* json) {
@@ -1090,6 +1424,14 @@ void ui_update_node(int screen_id, const char* node_id, const char* json) {
     if (it == g_idToNode.end()) return;
     JsonParser parser(json);
     apply_update(it->second, parser.parse());
+}
+
+void ui_play_timeline(int screen_id, const char* json) {
+    play_timeline_impl(screen_id, json);
+}
+
+void ui_cancel_timelines() {
+    cancel_timelines_silent();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1105,9 +1447,11 @@ bool ui_build_app_screen(int screen_id, int dpi) {
         spec = it->second;
     }
 
+    cancel_timelines_silent();
     g_currentAppScreen = screen_id;
     g_nodeIds.clear();
     g_idToNode.clear();
+    g_animBase.clear();
 
     lv_obj_t* screen = ui_begin_screen(dpi);
 

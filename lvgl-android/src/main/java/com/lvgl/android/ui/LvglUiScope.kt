@@ -184,6 +184,35 @@ class CanvasScope internal constructor() {
 
     internal fun snapshot(): List<LvglNode> = children.toList()
 
+    /**
+     * A transformable group inside a canvas. Children use group-local dp
+     * coordinates. The group is the unit that native timelines translate,
+     * rotate, scale and fade.
+     */
+    fun group(
+        x: Float,
+        y: Float,
+        widthDp: Float,
+        heightDp: Float,
+        id: String? = null,
+        rotationDeg: Float = 0f,
+        pivotX: Float = widthDp / 2f,
+        pivotY: Float = heightDp / 2f,
+        scale: Float = 1f,
+        opacity: Int = 255,
+        visible: Boolean = true,
+        content: CanvasScope.() -> Unit,
+    ): LvglNode.Group {
+        val scope = CanvasScope()
+        scope.content()
+        return add(
+            LvglNode.Group(
+                id ?: "", x, y, widthDp, heightDp, scope.snapshot(),
+                rotationDeg, pivotX, pivotY, scale, opacity, visible,
+            )
+        )
+    }
+
     /** Filled circle, or a ring when [fill] is `null` and [stroke] is set. */
     fun circle(
         cx: Float,
@@ -324,6 +353,7 @@ internal fun assignNodeIds(nodes: List<LvglNode>): List<LvglNode> {
             is LvglNode.Column -> node.children.forEach(::collect)
             is LvglNode.Row -> node.children.forEach(::collect)
             is LvglNode.Canvas -> node.children.forEach(::collect)
+            is LvglNode.Group -> node.children.forEach(::collect)
             else -> Unit
         }
     }
@@ -342,6 +372,8 @@ internal fun assignNodeIds(nodes: List<LvglNode>): List<LvglNode> {
         is LvglNode.Row ->
             node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
         is LvglNode.Canvas ->
+            node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
+        is LvglNode.Group ->
             node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
         is LvglNode.Label -> node.copy(id = node.id.ifEmpty { nextId() })
         is LvglNode.Button -> node.copy(id = node.id.ifEmpty { nextId() })

@@ -186,6 +186,46 @@ sealed class LvglNode {
     data class Spacer(override val id: String, val sizeDp: Int = 16) : LvglNode()
 
     /**
+     * A transformable group of canvas shapes.
+     *
+     * Children use coordinates relative to the group's top-left corner. The
+     * whole group moves, rotates, scales and fades as one LVGL layer, which is
+     * what lets an assembly such as a die body, pips and numeral animate as a
+     * single object. Pivot coordinates are group-local; the default is the
+     * group's centre.
+     *
+     * Groups are decorative and not exposed to accessibility. Animations are
+     * scheduled natively with [com.lvgl.android.ui.LvglUi.playAnimation].
+     *
+     * @property id stable node id.
+     * @property x left edge in the parent canvas/group, dp.
+     * @property y top edge in the parent canvas/group, dp.
+     * @property widthDp group width, dp.
+     * @property heightDp group height, dp.
+     * @property children shapes and nested groups.
+     * @property rotationDeg initial clockwise rotation in degrees.
+     * @property pivotX rotation/scale pivot, group-local dp.
+     * @property pivotY rotation/scale pivot, group-local dp.
+     * @property scale initial uniform scale.
+     * @property opacity initial opacity, 0..255.
+     * @property visible initial visibility.
+     */
+    data class Group(
+        override val id: String,
+        val x: Float,
+        val y: Float,
+        val widthDp: Float,
+        val heightDp: Float,
+        val children: List<LvglNode>,
+        val rotationDeg: Float = 0f,
+        val pivotX: Float = widthDp / 2f,
+        val pivotY: Float = heightDp / 2f,
+        val scale: Float = 1f,
+        val opacity: Int = 255,
+        val visible: Boolean = true,
+    ) : LvglNode()
+
+    /**
      * Absolute-coordinate drawing surface.
      *
      * Unlike [Column] and [Row], a canvas does **not** lay its children out:
