@@ -1,0 +1,23 @@
+--------- beginning of main
+12-31 23:42:00.343  6409  6482 I LvglPerfMon: FPS: 58 | Avg: 15ms | Min: 6ms | Max: 43ms | Total: 722 frames | Stalls: 0
+12-31 23:42:01.377  6409  6482 I LvglPerfMon: FPS: 23 | Avg: 16ms | Min: 3ms | Max: 132ms | Total: 746 frames | Stalls: 0
+12-31 23:42:02.467  6409  6482 I LvglPerfMon: FPS: 11 | Avg: 17ms | Min: 3ms | Max: 134ms | Total: 759 frames | Stalls: 0
+12-31 23:42:03.591  6409  6482 I LvglPerfMon: FPS: 9 | Avg: 19ms | Min: 3ms | Max: 142ms | Total: 770 frames | Stalls: 0
+12-31 23:42:04.647  6409  6482 I LvglPerfMon: FPS: 11 | Avg: 20ms | Min: 3ms | Max: 142ms | Total: 782 frames | Stalls: 0
+12-31 23:42:05.648  6409  6482 I LvglPerfMon: FPS: 10 | Avg: 21ms | Min: 3ms | Max: 142ms | Total: 793 frames | Stalls: 0
+12-31 23:42:06.669  6409  6482 I LvglPerfMon: FPS: 11 | Avg: 22ms | Min: 3ms | Max: 143ms | Total: 805 frames | Stalls: 0
+12-31 23:42:07.743  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 23ms | Min: 3ms | Max: 143ms | Total: 818 frames | Stalls: 0
+12-31 23:42:08.825  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 23ms | Min: 3ms | Max: 143ms | Total: 831 frames | Stalls: 0
+12-31 23:42:09.915  6409  6482 I LvglPerfMon: FPS: 10 | Avg: 24ms | Min: 3ms | Max: 143ms | Total: 842 frames | Stalls: 0
+12-31 23:42:11.005  6409  6482 I LvglPerfMon: FPS: 11 | Avg: 25ms | Min: 3ms | Max: 157ms | Total: 855 frames | Stalls: 0
+12-31 23:42:12.120  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 26ms | Min: 3ms | Max: 157ms | Total: 869 frames | Stalls: 0
+12-31 23:42:13.202  6409  6482 I LvglPerfMon: FPS: 9 | Avg: 27ms | Min: 3ms | Max: 157ms | Total: 879 frames | Stalls: 0
+12-31 23:42:14.250  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 28ms | Min: 3ms | Max: 157ms | Total: 892 frames | Stalls: 0
+12-31 23:42:15.348  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 29ms | Min: 3ms | Max: 157ms | Total: 906 frames | Stalls: 0
+12-31 23:42:16.430  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 29ms | Min: 3ms | Max: 157ms | Total: 919 frames | Stalls: 0
+12-31 23:42:17.487  6409  6482 I LvglPerfMon: FPS: 11 | Avg: 30ms | Min: 3ms | Max: 157ms | Total: 931 frames | Stalls: 0
+12-31 23:42:18.553  6409  6482 I LvglPerfMon: FPS: 9 | Avg: 31ms | Min: 3ms | Max: 157ms | Total: 941 frames | Stalls: 0
+12-31 23:42:19.626  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 32ms | Min: 3ms | Max: 158ms | Total: 954 frames | Stalls: 0
+12-31 23:42:20.707  6409  6482 I LvglPerfMon: FPS: 12 | Avg: 32ms | Min: 3ms | Max: 158ms | Total: 967 frames | Stalls: 0
+12-31 23:42:21.707  6409  6482 I LvglPerfMon: FPS: 64 | Avg: 31ms | Min: 0ms | Max: 158ms | Total: 1031 frames | Stalls: 0
+12-31 23:42:22.709  6409  6482 I LvglPerfMon: FPS: 88 | Avg: 30ms | Min: 0ms | Max: 158ms | Total: 1120 frames | Stalls: 0

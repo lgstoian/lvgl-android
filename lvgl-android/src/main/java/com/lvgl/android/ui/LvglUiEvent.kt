@@ -45,6 +45,15 @@ sealed class LvglUiEvent {
      * @property index the newly selected option.
      */
     data class Selected(override val nodeId: String, val index: Int) : LvglUiEvent()
+
+    /**
+     * A native animation timeline finished. [nodeId] carries the timeline tag
+     * supplied when it was played, after its final frame has been applied.
+     */
+    data class AnimationEnd(override val nodeId: String) : LvglUiEvent()
+
+    /** A native animation timeline was cancelled before completing. */
+    data class AnimationCancelled(override val nodeId: String) : LvglUiEvent()
 }
 
 /**

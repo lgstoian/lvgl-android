@@ -1,0 +1,34 @@
+--------- beginning of main
+12-31 23:42:00.309  6409  6482 I LVGLPort: pacing: frames=721 missed_deadlines=17 interval=16.67ms
+12-31 23:42:00.489  6409  6409 I LVGLPort: ROM motion received: animatorScale=1.000 mid=0.775 refresh=120.0Hz interval=8.33ms springs short=791.8/54.1 medium=198.0/27.0 long=126.7/21.6 expected2% short=200.0ms medium=400.0ms long=500.0ms
+12-31 23:42:01.230 16764 25965 I LVGLPort: pacing: frames=478621 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:02.230 16764 25965 I LVGLPort: pacing: frames=478681 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:03.230 16764 25965 I LVGLPort: pacing: frames=478741 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:04.230 16764 25965 I LVGLPort: pacing: frames=478801 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:04.398  6409  6482 I LVGLPort: pacing: frames=781 missed_deadlines=417 interval=8.33ms
+12-31 23:42:05.230 16764 25965 I LVGLPort: pacing: frames=478861 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:06.230 16764 25965 I LVGLPort: pacing: frames=478921 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:07.230 16764 25965 I LVGLPort: pacing: frames=478981 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:08.230 16764 25965 I LVGLPort: pacing: frames=479041 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:09.230 16764 25965 I LVGLPort: pacing: frames=479101 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:09.673  6409  6482 I LVGLPort: pacing: frames=841 missed_deadlines=961 interval=8.33ms
+12-31 23:42:10.231 16764 25965 I LVGLPort: pacing: frames=479161 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:11.230 16764 25965 I LVGLPort: pacing: frames=479221 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:12.230 16764 25965 I LVGLPort: pacing: frames=479281 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:13.230 16764 25965 I LVGLPort: pacing: frames=479341 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:14.230 16764 25965 I LVGLPort: pacing: frames=479401 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:14.986  6409  6482 I LVGLPort: pacing: frames=901 missed_deadlines=1510 interval=8.33ms
+12-31 23:42:15.230 16764 25965 I LVGLPort: pacing: frames=479461 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:16.230 16764 25965 I LVGLPort: pacing: frames=479521 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:17.230 16764 25965 I LVGLPort: pacing: frames=479581 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:18.230 16764 25965 I LVGLPort: pacing: frames=479641 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:19.230 16764 25965 I LVGLPort: pacing: frames=479701 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:20.203  6409  6482 I LVGLPort: pacing: frames=961 missed_deadlines=2048 interval=8.33ms
+12-31 23:42:20.230 16764 25965 I LVGLPort: pacing: frames=479761 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:21.230 16764 25965 I LVGLPort: pacing: frames=479821 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:21.615  6409  6482 I LVGLPort: pacing: frames=1021 missed_deadlines=2153 interval=8.33ms
+12-31 23:42:22.142  6409  6482 I LVGLPort: pacing: frames=1081 missed_deadlines=2156 interval=8.33ms
+12-31 23:42:22.230 16764 25965 I LVGLPort: pacing: frames=479881 missed_deadlines=6507 interval=16.67ms
+12-31 23:42:22.246  6409  6409 I LVGLPort: ROM motion received: animatorScale=1.000 mid=0.775 refresh=60.0Hz interval=16.67ms springs short=791.8/54.1 medium=198.0/27.0 long=126.7/21.6 expected2% short=200.0ms medium=400.0ms long=500.0ms
+12-31 23:42:23.069  6409  6482 I LVGLPort: pacing: frames=1141 missed_deadlines=2157 interval=16.67ms
+12-31 23:42:23.230 16764 25965 I LVGLPort: pacing: frames=479941 missed_deadlines=6507 interval=16.67ms

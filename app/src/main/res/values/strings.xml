@@ -62,6 +62,18 @@
     <string name="ime_enter">Enter</string>
     <string name="ime_backspace">Backspace</string>
 
+    <!-- Timeline demo: canvas groups animated by a native LvglTimeline. -->
+    <string name="timeline_demo_title">Timeline Demo</string>
+    <string name="timeline_heading">Canvas groups, native motion</string>
+    <string name="timeline_hint">One LvglTimeline per roll; the toolkit ticks it, the app is called once.</string>
+    <string name="timeline_roll_1">Roll 1</string>
+    <string name="timeline_roll_10">Roll 10</string>
+    <string name="timeline_roll_40">Roll 40</string>
+    <string name="timeline_cancel">Cancel</string>
+    <string name="timeline_ready">Ready</string>
+    <string name="timeline_rolling">Rolling %1$d dice...</string>
+    <string name="timeline_landed">Landed: %1$d ended, %2$d cancelled</string>
+
     <!-- Open source notices (Play policy: the app must disclose the licenses of
          the open-source software it uses). -->
     <string name="licenses_text">LVGL 9.6.1\nMIT License\nCopyright (c) 2025 LVGL Kft.\nhttps://lvgl.io\n\nAndroidX (AppCompat, Core, Activity, Lifecycle)\nApache License 2.0\nCopyright (c) The Android Open Source Project.\nhttps://developer.android.com/jetpack\n\nKotlin Standard Library\nApache License 2.0\nCopyright (c) 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.\nhttps://kotlinlang.org\n\nThis application collects no personal data. Device information (SoC, memory, storage, display, camera and sensor counts) is read locally to render the device dashboard and never leaves the device. Camera frames are processed locally; stills are saved only to the app Pictures folder when you tap capture.</string>

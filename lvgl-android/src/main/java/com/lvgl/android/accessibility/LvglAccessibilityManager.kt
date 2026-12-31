@@ -85,7 +85,10 @@ class LvglAccessibilityManager(private val context: Context) {
      * is no screen reader to receive them.
      */
     fun announce(text: String) {
-        if (isTouchExplorationEnabled()) {
+        /* isEnabled covers the case where a service exists but accessibility is
+         * off; touch exploration is the extra check for the announcement to be
+         * useful. Neither condition may throw. */
+        if (isEnabled() && isTouchExplorationEnabled()) {
             LvglAccessibilityHelper.announce(context, text)
         }
     }

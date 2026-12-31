@@ -1034,6 +1034,150 @@
         "Do not move the screen request back into the task queue: it is cleared on every size change."
       ],
       "ai_hint": "When a screen is correct at first but reverts after rotation or after the status bar hides, check what the display rebuild used as its screen id."
+    },
+    {
+      "id": "BC-049",
+      "title": "App-screen motion runs as native timelines over canvas groups",
+      "decision": "LvglUi gains transformable canvas groups and LvglTimeline. LvglUi.playAnimation() sends the timeline once; an lv_timer on the LVGL render thread interpolates translation, rotation, scale, opacity and discrete visibility and emits animEnd after the final frame. Animations never call back into Kotlin per frame.",
+      "rationale": "A die is an assembly of a body, pips/numeral and faces. The old canvas could only transform each shape independently, clipped a shape whose pivot was outside its bounds, and required Kotlin to send JSON every frame to animate. Grouping children under one LVGL object lets one layer transform as a unit; running the clock natively avoids bridge traffic and makes motion part of LVGL.",
+      "consequences": [
+        "A group is decorative and uses group-local coordinates with a local pivot inside its bounds.",
+        "Playing a new timeline cancels the active one and resets every group to its built state; screen builds and resets cancel timelines silently.",
+        "Completion and cancellation arrive as typed UI events; the app is responsible for cancelling or settling on pause and configuration changes.",
+        "fillWidth buttons in flex rows grow equally instead of taking 100 percent width and hiding their siblings."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglTimeline.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglUi.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglJson.kt",
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp",
+        "lvgl-android/src/main/cpp/lvgl_port.cpp"
+      ],
+      "symbols": ["LvglTimeline", "LvglTrack", "playAnimation", "build_group", "apply_timeline_at", "ui_play_timeline"],
+      "see_also": ["BC-033", "BC-039", "BC-040"],
+      "do_not": [
+        "Do not move timeline interpolation into a Kotlin per-frame callback.",
+        "Do not let timeline state outlive the screen that owns its objects: ui_build_app_screen and ui_reset_app_screen cancel timers first.",
+        "Do not set a fillWidth button to 100 percent width inside a flex row."
+      ],
+      "ai_hint": "When dice, dials or any multi-shape assembly must move as one object, build it from a canvas group and drive it with LvglTimeline instead of updating shapes per frame."
+    },
+    {
+      "id": "BC-050",
+      "title": "Screens fill the content area with fill containers and growing spacers",
+      "decision": "A Column or Row with fill = true sets flex_grow(1) and width 100% in its native container; a Spacer with grow = true starts at 1x1 and absorbs free space along the parent's main axis. Root app-screen columns use fill = true and growing spacers so content occupies the full body, with actions pinned near the bottom.",
+      "rationale": "RollTheD's first table stopped after roughly the top 60% of the display, leaving the rest of the screen blank. The DSL had no way to stretch a container or push a footer to the end of the scrollable scaffold body, whose child height is otherwise content-sized.",
+      "consequences": [
+        "A root column with fill = true fills the screen body rather than hugging its children at the top.",
+        "Growing spacers collapse to zero when the content is taller than the body, so the existing scroll fallback still works on short or dense screens.",
+        "A non-growing spacer keeps its fixed dp size, preserving existing layouts."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglNode.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglUiScope.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglJson.kt",
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp"
+      ],
+      "symbols": ["LvglNode.Column", "LvglNode.Spacer", "build_container"],
+      "see_also": ["BC-033", "BC-049"],
+      "do_not": [
+        "Do not set the growing spacer to a fixed dp height; it must stay 1px so flex_grow controls it.",
+        "Do not use fill = true on a child of a column where vertical growth would push siblings off-screen."
+      ],
+      "ai_hint": "When an app screen hugs the top of the display with unused space below, check the root column's fill flag and add grow spacers around the region that should absorb the free space."
+    },
+    {
+      "id": "BC-051",
+      "title": "Play compliance rules are shared with consumer apps through the plugin",
+      "decision": "PlayModule, PlayViolation and the detector live in build-logic (com.lvgl.android.build.play.PlayRules), not in the test source set of the library. The com.lvgl.android.app plugin registers a playCompliance extension and a playCompliance task that runs the same detector over the consumer module; the framework's own PlayComplianceGuardTest, TemplatePlayComplianceGuardTest and GuardCanaryTest depend on the included build's jar and call PlayRules.detectViolations().",
+      "rationale": "RT-007: the framework held the sample app and the template to a Play gate, but a consumer app had to copy the rules or invent its own, so the gate drifted. One implementation in build-logic means the sample app, the template and every consumer module are judged by the same code, and a change to a Play rule reaches all three.",
+      "consequences": [
+        "A consumer app declares its permission set and extra files once in playCompliance { ... } and runs ./gradlew playCompliance; a violation fails the build with the file and the reason.",
+        "The task fails closed: a missing manifest or build file is an error, never a pass.",
+        "The library's guard tests consume the included build's jar through a dependency substitution in settings.gradle.kts.",
+        "build-logic declares group com.lvgl.android so the substitution has a stable module coordinate."
+      ],
+      "files": [
+        "build-logic/src/main/kotlin/com/lvgl/android/build/play/PlayRules.kt",
+        "build-logic/src/main/kotlin/com/lvgl/android/build/play/PlayComplianceTask.kt",
+        "build-logic/src/main/kotlin/com/lvgl/android/build/LvglAppPlugin.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/PlayComplianceGuardTest.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/TemplatePlayComplianceGuardTest.kt"
+      ],
+      "symbols": ["PlayRules", "PlayModule", "PlayComplianceTask", "registerPlayCompliance"],
+      "see_also": ["BC-035", "BC-043", "BC-037"],
+      "do_not": [
+        "Do not copy the Play rules into a consumer app; extend playCompliance { ... } instead.",
+        "Do not read a missing manifest or build file as clean: the task fails closed."
+      ],
+      "ai_hint": "When a Play rule changes, change PlayRules once; the sample, the template and every consumer module follow, and the guard canaries still feed it broken fixtures."
+    },
+    {
+      "id": "BC-052",
+      "title": "The bundled Montserrat subsets cover ASCII, the degree sign and the bullet",
+      "decision": "GuardRules.FONT_COVERED_RANGES = 0x20..0x7E, 0xB0, 0x2022 mirrors the --range 0x20-0x7F,0xB0,0x2022 the lv_font_montserrat_*.c files were generated with. FontCoverageGuardTest runs detectUnsupportedGlyphs() over the sample and template strings.xml and fails on any other rendered code point; XML comments and whitespace are ignored.",
+      "rationale": "RT-004: a middle dot in RollTheD's Builder rendered as a tofu box because the font subset has no U+00B7, and nothing in the toolkit said so. Documenting the exact ranges and machine-checking the shipped strings turns an invisible glyph into a build failure with the character and its code point.",
+      "consequences": [
+        "A non-covered character in strings.xml fails the unit/guard gate before it reaches a device.",
+        "FontAwesome symbols remain available through the UI kit's icon parameters, never as label text.",
+        "docs/public-api.md states the covered ranges next to the UI-builder typography notes."
+      ],
+      "files": [
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/GuardRules.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/guards/FontCoverageGuardTest.kt",
+        "docs/public-api.md"
+      ],
+      "symbols": ["FONT_COVERED_RANGES", "detectUnsupportedGlyphs"],
+      "see_also": ["BC-006", "BC-050"],
+      "do_not": [
+        "Do not add a non-covered character to strings.xml; replace it with ASCII, the degree sign or the bullet.",
+        "Do not widen the covered ranges without regenerating the font files with the matching --range."
+      ],
+      "ai_hint": "When a character renders as a box, check it against FONT_COVERED_RANGES before touching layout or the label."
+    },
+    {
+      "id": "BC-053",
+      "title": "An announcement is dropped when accessibility is off",
+      "decision": "LvglScreenReader.announce(activity, text) checks AccessibilityManager.isEnabled on the UI thread before sending the announcement event, and LvglAccessibilityManager.announce() requires isEnabled() as well as touch exploration. LvglScreenReaderTest covers both states with Robolectric.",
+      "rationale": "On API 35 the platform throws IllegalStateException(\"Accessibility off. Did you forget to check that?\") from AccessibilityManager.sendAccessibilityEvent, so an app that announced to a screen reader it did not have crashed on the main thread the first time the timeline demo announced a landed roll. The helper's contract is 'no screen reader, no event', which the platform now enforces by throwing.",
+      "consequences": [
+        "Announcements are silently skipped when accessibility is off (log line 'Announcement dropped: accessibility is off').",
+        "An app can call announce() from node callbacks without checking the service state itself.",
+        "LvglAccessibilityManager.announce() keeps the touch-exploration check as well: a service that is enabled but not exploring does not need an announcement."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/accessibility/LvglScreenReader.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/accessibility/LvglAccessibilityManager.kt",
+        "lvgl-android/src/test/kotlin/com/lvgl/android/accessibility/LvglScreenReaderTest.kt"
+      ],
+      "symbols": ["announce", "isEnabled"],
+      "see_also": ["BC-033"],
+      "do_not": [
+        "Do not call sendAccessibilityEventUnchecked without checking AccessibilityManager.isEnabled().",
+        "Do not treat 'no accessibility service' as an error: it is the default state."
+      ],
+      "ai_hint": "If an app crashes with 'Accessibility off. Did you forget to check that?', the announce path skipped the isEnabled check."
+    },
+    {
+      "id": "BC-054",
+      "title": "The timeline timer writes only changed group properties and keeps the 32-area invalidation buffer",
+      "decision": "apply_anim_state compares the computed AnimNodeState to the last values pushed to each group (AnimBase::applied) and calls an LVGL setter only when the value changed. The display keeps LVGL's default 32-entry invalidation buffer; raising it to 256 was measured on the Z2465N and reverted.",
+      "rationale": "lv_obj_set_local_style_prop invalidates the old and the new draw area even when the value is identical, and the timeline timer runs every 10 ms: a face whose only track is visibility, or a die whose position and opacity are not animated, was invalidating itself on every tick. Raising LV_INV_BUF_SIZE to 256 avoided the overflow full-screen fallback but made 40-dice rolls slower (7 fps vs 12 fps): many small areas mean many surface flushes per frame, while the overflow path produces one full-screen flush. The measured limit for 10-40 dice is now the per-group software layer transform (~8 ms per visible 60dp group at 3x density), which is what a baked layer cache would address.",
+      "consequences": [
+        "Single-die rolls pace at 120 Hz on the Z2465N (median 104 fps over 23 windows).",
+        "Ten and forty rolled dice settle at ~11-12 fps sustained in software rendering on 1080x2392 with 0 stalls; one die stays smooth.",
+        "reset_anim_nodes() and timeline replacement keep the applied state in sync with the LVGL objects."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp"
+      ],
+      "symbols": ["apply_anim_state", "reset_anim_nodes", "AnimBase"],
+      "see_also": ["BC-049", "BC-050"],
+      "do_not": [
+        "Do not raise LV_INV_BUF_SIZE to split a multi-group frame into many small flushes; it was measured slower on the Z2465N.",
+        "Do not call lv_obj_set_style_* unconditionally from the timeline timer."
+      ],
+      "ai_hint": "If multi-dice animation frame time matters, implement the baked group/layer cache rather than tuning the invalidation buffer."
     }
   ]
 }

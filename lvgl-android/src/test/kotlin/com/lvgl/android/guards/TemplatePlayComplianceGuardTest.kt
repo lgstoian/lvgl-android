@@ -6,6 +6,9 @@
 package com.lvgl.android.guards
 
 import com.lvgl.android.TestRepo
+import com.lvgl.android.build.play.PlayModule
+import com.lvgl.android.build.play.PlayViolation
+import com.lvgl.android.build.play.PlayRules
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +26,7 @@ class TemplatePlayComplianceGuardTest {
 
     private val repoRoot: File = TestRepo.root
 
-    private val template = GuardRules.PlayModule(
+    private val template = PlayModule(
         prefix = "template/",
         allowedPermissions = emptySet(),
         requireLauncherQueries = false,
@@ -31,7 +34,7 @@ class TemplatePlayComplianceGuardTest {
         requiredFiles = listOf("PRIVACY.md"),
     )
 
-    private fun violations(): List<GuardRules.Violation> {
+    private fun violations(): List<PlayViolation> {
         val paths = listOf(
             "app/build.gradle.kts",
             "app/src/main/AndroidManifest.xml",
@@ -47,7 +50,7 @@ class TemplatePlayComplianceGuardTest {
             assertTrue("$path must exist", file.isFile)
             path to file.readText()
         }
-        return GuardRules.detectPlayComplianceViolations(
+        return PlayRules.detectViolations(
             module = template,
             appBuildText = repoFiles.getValue(template.path("app/build.gradle.kts")),
             manifestText = repoFiles.getValue(template.path("app/src/main/AndroidManifest.xml")),

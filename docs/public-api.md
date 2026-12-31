@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.4.3**. It documents only what exists in
+**v1.5.0**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -171,11 +171,16 @@ through a device.
 
 ### `LvglUiScope`
 
-The DSL scope. Containers: `column(card, gapDp, padDp) { ... }`,
-`row(...)`, and `canvas(widthDp, heightDp, clip, onClick) { ... }`. Leaves:
+The DSL scope. Containers: `column(card, gapDp, padDp, fill) { ... }`,
+`row(card, gapDp, padDp, fill) { ... }`, and
+`canvas(widthDp, heightDp, clip, onClick) { ... }`. A container with
+`fill = true` grows along its flex parent's main axis and fills its width; use
+it on a screen's root column so the screen uses the full content area. Leaves:
 `label`, `button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`,
 `dropdown`, `divider`, `spacer`. Leaf builders take an optional `id` used by
-[LvglUi.updateNode]; `column` and `row` do not.
+[LvglUi.updateNode]; `column` and `row` do not. `spacer(grow = true)` expands to
+absorb free space in its parent column, pushing later children to the far end;
+`spacer(sizeDp)` keeps the fixed gap.
 
 ```kotlin
 dropdown(listOf("A", "B", "C"), selectedIndex = 0, id = "pick") { index ->
@@ -215,12 +220,58 @@ non-interactive.
 A rotated shape is rendered by LVGL into a layer sized to that shape, so its
 pivot must lie **inside its own bounds** or the rotated result is clipped.
 
+Inside a canvas, `group(x, y, widthDp, heightDp, id, rotationDeg, pivotX, pivotY, scale, opacity, visible) { ... }`
+builds a transformable [LvglNode.Group](#lvgglnode) whose children use group-local
+coordinates. A group moves, rotates, scales and fades as one object, so an
+assembly such as a die body, pips and numeral animates as a unit. Its pivot is
+group-local and defaults to the centre.
+
+### `LvglTimeline` / `LvglTrack`
+
+Native animation data for app screens. Build tracks for translation, rotation,
+scale, opacity and discrete visibility, then call
+`LvglUi.playAnimation(screenId, timeline)` once. The toolkit interpolates the
+timeline on the LVGL render thread and emits `LvglUiEvent.AnimationEnd(tag)` after
+the final frame; `LvglUi.cancelAnimations(screenId)` stops it. The app is not
+called per frame.
+
+```kotlin
+LvglUi.playAnimation(1000, LvglTimeline("roll-1", listOf(
+    LvglTrack("die", LvglAnimProperty.ROTATION, -720f, 0f, 30, 800, LvglEasing.OUT_CUBIC),
+    LvglTrack("dieFace", LvglAnimProperty.VISIBILITY, 0f, 1f, startMs = 820, durationMs = 0),
+)))
+```
+
+Tracks run independently; consecutive tracks on the same node and property let a
+bounce take over after the first motion completes. `LvglUiEvent.AnimationCancelled`
+is delivered when a running timeline is replaced or left before completion.
+Screen rebuilds and `ui_reset_app_screen()` cancel timelines silently before
+freeing their LVGL objects.
+
+A timeline runs only on the screen that is currently built: playing it for any
+other screen id is a no-op. `LvglAnimProperty.SCALE` is **relative to the node's
+built scale** (applied = built * track), so a group built at 1.5 that settles at
+track value 1.0 lands at 1.5x. With the system animator duration scale at 0 the
+final frame is applied at once and one `AnimationEnd` is emitted, with no timer
+and no intermediate frames.
+
+### Typography and glyph coverage
+
+Text is drawn with the bundled Montserrat subsets, which were generated with
+`--range 0x20-0x7F,0xB0,0x2022`. A label can therefore render printable ASCII
+(`U+0020`-`U+007E`), the degree sign `U+00B0` and the bullet `U+2022`, and
+nothing else: any other character (a middle dot, an em dash, an accented letter)
+renders as an empty box. Keep every user-visible string in `strings.xml` and
+inside those ranges; `FontCoverageGuardTest` fails the build on a character
+outside them. FontAwesome symbols are available through the UI kit's icon
+parameters (buttons, chips, list rows), never as label text.
+
 ### `LvglNode`
 
 Sealed hierarchy of the supported node types: `Column`, `Row`, `Label`,
 `Button`, `Slider`, `Switch`, `Checkbox`, `Progress`, `Arc`, `Dropdown`,
-`Divider`, `Spacer`, `Canvas`, and the drawing shapes `Circle`, `Rect`, `Line`,
-`ArcShape`, `Polygon` and `Text` (all under `LvglNode.Shape`).
+`Divider`, `Spacer`, `Group`, `Canvas`, and the drawing shapes `Circle`, `Rect`,
+`Line`, `ArcShape`, `Polygon` and `Text` (all under `LvglNode.Shape`).
 
 `ArcShape` is named separately from `Arc` because `Arc` is the Material radial
 gauge; the two are unrelated.
@@ -236,7 +287,8 @@ space.
 ### `LvglUiEvent` / `LvglUiListener`
 
 Events emitted by app-defined nodes: `Click(nodeId)`, `ValueChanged(nodeId,
-value)`, `Toggled(nodeId, checked)` and `Selected(nodeId, index)`.
+value)`, `Toggled(nodeId, checked)`, `Selected(nodeId, index)`,
+`AnimationEnd(tag)` and `AnimationCancelled(tag)`.
 `LvglUi.listener` receives them with the screen id. `LvglUiEventReceiver` is the
 lower-level interface (`onUiEvent(screenId, nodeId, type, value)`) that the
 engine installs for node dispatch.

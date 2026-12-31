@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.4.3. This page explains how to measure LVGL rendering with
+> Applies to v1.5.0. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. Section 2 records a **measured** run on two physical
 > devices; no emulator or estimated figure is presented as a result.
@@ -107,6 +107,54 @@ screen after a 15 s settle, one `LvglPerfMon` line per completed second.
 of the run: the first frame after `start()` is a warm-up and is excluded, and a
 gap of a second or more is reported as a **stall** instead of a frame time, so
 a screen build or a cold start cannot inflate the average.
+
+### v1.5.0 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi)
+
+The **Timeline Demo** screen (1005) with the release APK, 20 s of repeated taps
+on Roll 1, Roll 10 and Roll 40 (24 taps about 0.9 s apart, so the 0.86 s roll
+animation runs almost continuously). Raw logs and summaries are in
+`screenshots/hardware/v150/perf-z2465n/`.
+
+| Action | FPS (median of 1 s windows) | Frame time avg / min / max (ms) | Stalls | PSS before -> after |
+| --- | --- | --- | --- | --- |
+| Roll 1 (1 die) | 104 | 10 / 0 / 44 | 0 | 55.6 -> 56.1 MB |
+| Roll 10 (10 dice) | 11 | 30 / 2 / 117 | 0 | 54.5 -> 60.0 MB |
+| Roll 40 (40 dice, 3x14 canvas) | 12 | 30 / 0 / 158 | 0 | 54.5 -> 73.1 MB |
+
+How to read these numbers:
+
+- **Refresh rate is not fixed at 60 Hz while touched.** The panel switched to
+  120 Hz as the rolling exercise began: `LvglMotionConfig` logged
+  `refreshHz=120.00001 frameInterval=8.333ms`, `LVGLPort` received
+  `refresh=120.0Hz interval=8.33ms` and paced at 8.33 ms. When the taps stopped
+  it logged `refresh=60.0Hz interval=16.67ms` within ~2 s and paced at 16.67 ms
+  again. The 1-die row therefore measures **120 Hz pacing** (median 104 fps over
+  23 windows), extending the v1.4.3 observation that the ROM switches briefly:
+  it holds the 120 Hz mode while the screen is continuously touched. The
+  `IntervalMs` field in `summary.json` is the last pacing line, logged after
+  the panel had returned to 60 Hz.
+- **Groups are rendered through LVGL's software layer transform.** The cost
+  scales with the number of *visible* animated groups, not with the 40 authored
+  dice: at 3x density each 60 dp die that rotates/scales costs roughly 8 ms per
+  frame, so 10 animated dice (10 visible) and 40 animated dice (about 16
+  visible at the top of the 3x14 canvas) both settle at ~11-12 fps. One moving
+  die stays at 104 fps. The bottleneck is the layer transform, not the timeline
+  tick or the Kotlin side.
+- **The timeline tick itself is cheap.** The native timer writes only properties
+  that changed [BC-054]. A first version that wrote every property on every tick
+  and raised `LV_INV_BUF_SIZE` to 256 was measured at 7 fps for 40 dice: many
+  small invalidated areas cost one surface flush each, while LVGL's default
+  32-entry buffer overflow produces one full-screen flush. The default buffer is
+  kept. A baked group/layer cache is the next optimisation for multi-die
+  animation; no layer-cache flag ships in 1.5.0.
+- **Memory after animation is heap retention, not a per-frame leak:** the PSS
+  increase matches the peak simultaneous layers (about 19 MB with 16 visible
+  dice animated) and stays flat when rolls continue (checked over 60 s of
+  continuous 40-dice rolls, see the QA notes).
+- **What is not claimed:** these are software-rendered numbers on one device at
+  1080x2392. No 60 fps figure is claimed for 10+ visible animated groups; a
+  device with a different density/panel or a future layer cache must be measured
+  again.
 
 ### v1.4.3 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi, 60 Hz)
 
@@ -235,6 +283,12 @@ GPU-backed phone.
   deadlines the render loop skipped, i.e. frames it did not have time to
   produce; it is the honest explanation of "58 FPS on a 60 Hz panel" instead of
   a guess, and it is measured rather than assumed.
+- **Animated canvas groups cost per visible group.** A timeline tick writes
+  only changed properties [BC-054], but LVGL still renders every transformed
+  group into a software layer each frame (~8 ms per 60 dp group at 480 dpi on
+  the Z2465N). One or a few moving groups are cheap; ten or forty visible groups
+  on a 1080x2392 panel fall to ~11-12 fps. The v1.5.0 Timeline Demo numbers are
+  in section 2.
 - **A text update inside a canvas repaints the whole canvas.** A shape
   transform (rotationDeg) repaints only that shape's own layer, which is cheap;
   a text node is part of the canvas's layer, so changing its string repaints

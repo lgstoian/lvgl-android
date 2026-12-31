@@ -375,6 +375,16 @@ class LvglEngine private constructor() {
         if (nativeHandle != 0L) nativeUpdateNode(nativeHandle, screenId, nodeId, json)
     }
 
+    /** Starts a native animation timeline on an app-defined screen. */
+    fun playTimeline(screenId: Int, json: String) {
+        if (nativeHandle != 0L) nativePlayTimeline(nativeHandle, screenId, json)
+    }
+
+    /** Cancels the active native timeline on an app-defined screen. */
+    fun cancelTimelines(screenId: Int) {
+        if (nativeHandle != 0L) nativeCancelTimelines(nativeHandle, screenId)
+    }
+
     /** The app's per-frame callback, or null when none is installed. */
     @Volatile
     private var frameListener: LvglFrameCallback? = null
@@ -542,6 +552,8 @@ class LvglEngine private constructor() {
     )
     private external fun nativeUnregisterScreen(handle: Long, id: Int)
     private external fun nativeUpdateNode(handle: Long, screenId: Int, nodeId: String, json: String)
+    private external fun nativePlayTimeline(handle: Long, screenId: Int, json: String)
+    private external fun nativeCancelTimelines(handle: Long, screenId: Int)
     private external fun nativeSetLauncherApps(handle: Long, labels: Array<String>, packages: Array<String>)
     private external fun nativeSetLauncherListener(handle: Long, listener: LauncherAppListener?)
     private external fun nativeSetUiListener(handle: Long, listener: LvglUiEventReceiver?)

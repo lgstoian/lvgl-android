@@ -34,6 +34,8 @@ sealed class LvglNode {
         val card: Boolean = false,
         val gapDp: Int = 8,
         val padDp: Int = 16,
+        /** Grow to fill the remaining main-axis space of a flex parent. */
+        val fill: Boolean = false,
     ) : LvglNode()
 
     /**
@@ -51,6 +53,8 @@ sealed class LvglNode {
         val card: Boolean = false,
         val gapDp: Int = 8,
         val padDp: Int = 16,
+        /** Grow to fill the remaining main-axis space of a flex parent. */
+        val fill: Boolean = false,
     ) : LvglNode()
 
     /**
@@ -183,7 +187,52 @@ sealed class LvglNode {
      * @property id stable node id assigned when the tree is encoded.
      * @property sizeDp the spacer size in dp.
      */
-    data class Spacer(override val id: String, val sizeDp: Int = 16) : LvglNode()
+    data class Spacer(
+        override val id: String,
+        val sizeDp: Int = 16,
+        /** Expand along the main axis to distribute free space in a flex parent. */
+        val grow: Boolean = false,
+    ) : LvglNode()
+
+    /**
+     * A transformable group of canvas shapes.
+     *
+     * Children use coordinates relative to the group's top-left corner. The
+     * whole group moves, rotates, scales and fades as one LVGL layer, which is
+     * what lets an assembly such as a die body, pips and numeral animate as a
+     * single object. Pivot coordinates are group-local; the default is the
+     * group's centre.
+     *
+     * Groups are decorative and not exposed to accessibility. Animations are
+     * scheduled natively with [com.lvgl.android.ui.LvglUi.playAnimation].
+     *
+     * @property id stable node id.
+     * @property x left edge in the parent canvas/group, dp.
+     * @property y top edge in the parent canvas/group, dp.
+     * @property widthDp group width, dp.
+     * @property heightDp group height, dp.
+     * @property children shapes and nested groups.
+     * @property rotationDeg initial clockwise rotation in degrees.
+     * @property pivotX rotation/scale pivot, group-local dp.
+     * @property pivotY rotation/scale pivot, group-local dp.
+     * @property scale initial uniform scale.
+     * @property opacity initial opacity, 0..255.
+     * @property visible initial visibility.
+     */
+    data class Group(
+        override val id: String,
+        val x: Float,
+        val y: Float,
+        val widthDp: Float,
+        val heightDp: Float,
+        val children: List<LvglNode>,
+        val rotationDeg: Float = 0f,
+        val pivotX: Float = widthDp / 2f,
+        val pivotY: Float = heightDp / 2f,
+        val scale: Float = 1f,
+        val opacity: Int = 255,
+        val visible: Boolean = true,
+    ) : LvglNode()
 
     /**
      * Absolute-coordinate drawing surface.

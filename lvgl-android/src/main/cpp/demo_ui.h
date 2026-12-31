@@ -316,6 +316,12 @@ void ui_unregister_app_screen(int screen_id);
 void ui_reset_app_screen();
 bool ui_build_app_screen(int screen_id, int dpi);
 void ui_update_node(int screen_id, const char* node_id, const char* json);
+/* Native timelines: parsed and executed on the LVGL thread. A timeline only
+ * runs on the screen that is currently built; playAnimation() for any other
+ * screen id is a no-op. */
+void ui_play_timeline(int screen_id, const char* json);
+/* Cancels THIS screen's running timeline and emits "animCancel" for it. */
+void ui_cancel_timelines(int screen_id);
 
 /* Release the allocations a drawing shape handed to LVGL by pointer: gradient
  * descriptors, polygon pixel buffers and lv_line point arrays. Called from
@@ -359,6 +365,12 @@ int  ui_layout_check(lv_obj_t* root, UiLayoutIssue* out, int max_issues);
  * (the 640x960 defect: the last demo row sat at the top of a taller region).
  * It dangles if the screen was rebuilt since, so use it immediately. */
 lv_obj_t* ui_home_sidebar();
+
+/* Test hook: the live object of an app-screen node id on the screen that is
+ * currently built, or null. The host-side tests use it to read a group's pose
+ * while a native timeline runs; the port never calls it. Dangles if the screen
+ * was rebuilt since, so use it immediately. */
+lv_obj_t* ui_test_node(const char* id);
 void ui_layout_report(lv_obj_t* root);   /* logcat warnings (debug builds) */
 void ui_layout_report_json(lv_obj_t* root, char* buf, size_t len);
 void ui_layout_lint_set_enabled(bool enabled);

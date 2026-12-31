@@ -102,6 +102,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Play compliance rules shared with the com.lvgl.android.app plugin's
+    // playCompliance task (composite build: substituted with :build-logic).
+    testImplementation("com.lvgl.android:build-logic")
     testImplementation("org.robolectric:robolectric:4.11.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:core:1.5.0")

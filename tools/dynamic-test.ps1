@@ -245,6 +245,7 @@ $screenIds = @{
     # exported, and the smoke used to "start" it directly, which silently failed
     # (SecurityException) and captured whatever was on screen.
     "com.lvgl.sample/.LicensesActivity" = 1001
+    "com.lvgl.sample/.TimelineDemoActivity" = 1005
 }
 
 function Start-Activity($component, $shotName = "") {
@@ -364,7 +365,8 @@ $allActivities = @(
     "com.lvgl.sample/.showcase.DemoShowcaseActivity",
     "com.lvgl.sample/.AppDemoActivity",
     "com.lvgl.sample/.DrawingSampleActivity",
-    "com.lvgl.sample/.FullBleedSampleActivity"
+    "com.lvgl.sample/.FullBleedSampleActivity",
+    "com.lvgl.sample/.TimelineDemoActivity"
 )
 # The "release smoke" walks the showcase plus every app screen: the app screens
 # are where the Kotlin DSL, canvas drawing and the frame callback live, and they
@@ -376,6 +378,7 @@ $smokeActivities = @(
     "com.lvgl.sample/.AppDemoActivity",
     "com.lvgl.sample/.DrawingSampleActivity",
     "com.lvgl.sample/.FullBleedSampleActivity",
+    "com.lvgl.sample/.TimelineDemoActivity",
     "com.lvgl.sample/.LicensesActivity"
 )
 $activities = if ($SmokeOnly) { $smokeActivities } else { $allActivities }

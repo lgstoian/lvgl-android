@@ -18,10 +18,13 @@
 #include "tracked_alloc.h"
 #include "lvgl/lvgl.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 
 using namespace lvgl_android;
 
@@ -583,6 +586,290 @@ static void test_full_bleed_caps_text_width() {
  * The sidebar check is separate: the blank tail after the last demo row is a
  * scroll-range defect, which the lint cannot see because nothing overlaps.
  */
+/* ---- Native timelines over canvas groups --------------------------------- */
+
+/* The host harness records ui_emit_event() calls; the production port forwards
+ * them to Kotlin instead. */
+namespace lvgl_android {
+extern std::vector<std::string> g_uiEvents;
+} /* namespace lvgl_android */
+
+/* A canvas with two animatable groups and one hidden group. g1 is built at
+ * scale 1.5 and rotation 10 deg, so a timeline has to multiply the built scale,
+ * not replace it. */
+static const char* kTimelineJson =
+    "[{\"t\":\"canvas\",\"w\":300,\"h\":200,\"children\":["
+    "{\"id\":\"g1\",\"t\":\"group\",\"x\":10,\"y\":20,\"w\":60,\"h\":60,\"px\":30,\"py\":30,"
+    "\"rot\":10,\"scale\":1.5,\"opa\":255,\"children\":["
+    "{\"t\":\"rect\",\"x\":0,\"y\":0,\"w\":60,\"h\":60,\"radius\":8,"
+    "\"fill\":{\"k\":\"solid\",\"a\":16777215}}]},"
+    "{\"id\":\"g2\",\"t\":\"group\",\"x\":100,\"y\":20,\"w\":60,\"h\":60,\"children\":["
+    "{\"t\":\"rect\",\"x\":0,\"y\":0,\"w\":60,\"h\":60,\"radius\":8,"
+    "\"fill\":{\"k\":\"solid\",\"a\":0}}]},"
+    "{\"id\":\"flag\",\"t\":\"group\",\"x\":200,\"y\":20,\"w\":20,\"h\":20,\"visible\":false,"
+    "\"children\":[]}"
+    "]}]";
+
+/* x 0..40 over the first 100 ms, then opacity 255..0 over the next 100 ms. */
+static const char* kTimelineA =
+    "{\"tag\":\"roll\",\"duration\":200,\"tracks\":["
+    "{\"node\":\"g1\",\"prop\":\"x\",\"from\":0,\"to\":40,\"start\":0,\"dur\":100,\"ease\":\"linear\"},"
+    "{\"node\":\"g1\",\"prop\":\"opa\",\"from\":255,\"to\":0,\"start\":100,\"dur\":100,\"ease\":\"linear\"}"
+    "]}";
+
+/* A longer timeline on a different node, used for the replacement test. */
+static const char* kTimelineB =
+    "{\"tag\":\"b\",\"duration\":300,\"tracks\":["
+    "{\"node\":\"g2\",\"prop\":\"y\",\"from\":0,\"to\":10,\"start\":0,\"dur\":300,\"ease\":\"linear\"}"
+    "]}";
+
+static int timeline_px(float dp) {
+    return static_cast<int>(std::lround(dp * static_cast<float>(kDpi) / 160.0f));
+}
+
+static int count_event(const std::string& e) {
+    int n = 0;
+    for (const auto& ev : g_uiEvents) {
+        if (ev == e) ++n;
+    }
+    return n;
+}
+
+static void test_timeline_final_frame_and_completion() {
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kTimelineJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_update_layout(lv_screen_active());
+    pump(50);
+
+    lv_obj_t* g1 = ui_test_node("g1");
+    CHECK(g1 != nullptr);
+    if (!g1) {
+        ui_reset_app_screen();
+        return;
+    }
+    const int base_x = lv_obj_get_x(g1);
+    CHECK(base_x == timeline_px(10));
+
+    ui_play_timeline(1000, kTimelineA);
+    pump(20);
+    CHECK(g_uiEvents.empty());
+    CHECK(lv_obj_get_x(g1) > base_x);
+
+    pump(400);
+    /* The final frame is applied exactly: the hand must land on its end value
+     * even if a timer tick overran the duration. */
+    CHECK(lv_obj_get_x(g1) == base_x + timeline_px(40));
+    CHECK(lv_obj_get_style_opa(g1, LV_PART_MAIN) == 0);
+    /* Completion exactly once, tagged, on the screen that played it. */
+    CHECK(count_event("1000|roll|animEnd|0") == 1);
+    CHECK(g_uiEvents.size() == 1);
+
+    pump(500);
+    CHECK(g_uiEvents.size() == 1);
+
+    ui_reset_app_screen();
+    g_uiEvents.clear();
+}
+
+static void test_timeline_visibility_and_zero_duration() {
+    static const char* kJson =
+        "{\"tag\":\"vis\",\"duration\":200,\"tracks\":["
+        "{\"node\":\"flag\",\"prop\":\"vis\",\"from\":0,\"to\":1,\"start\":100,\"dur\":0},"
+        "{\"node\":\"g2\",\"prop\":\"scale\",\"from\":1,\"to\":2,\"start\":0,\"dur\":0,\"ease\":\"linear\"}"
+        "]}";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kTimelineJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_t* flag = ui_test_node("flag");
+    lv_obj_t* g2 = ui_test_node("g2");
+    CHECK(flag != nullptr);
+    CHECK(g2 != nullptr);
+    if (!flag || !g2) {
+        ui_reset_app_screen();
+        return;
+    }
+    CHECK(lv_obj_is_hidden(flag));
+
+    ui_play_timeline(1000, kJson);
+    pump(20);
+    /* A zero-duration track applies at once, but a discrete track waits for its
+     * start time. */
+    CHECK(lv_obj_get_style_transform_scale_x(g2, LV_PART_MAIN) == 512);
+    CHECK(lv_obj_is_hidden(flag));
+
+    pump(150);
+    CHECK(!lv_obj_is_hidden(flag));
+    pump(200);
+    CHECK(count_event("1000|vis|animEnd|0") == 1);
+    /* The final frame is applied with the exact end value, visibility included. */
+    CHECK(!lv_obj_is_hidden(flag));
+    CHECK(lv_obj_get_style_transform_scale_x(g2, LV_PART_MAIN) == 512);
+
+    ui_reset_app_screen();
+    g_uiEvents.clear();
+}
+
+static void test_timeline_cancel_replace_and_reset() {
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kTimelineJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_t* g1 = ui_test_node("g1");
+    CHECK(g1 != nullptr);
+    if (!g1) {
+        ui_reset_app_screen();
+        return;
+    }
+    const int base_x = lv_obj_get_x(g1);
+
+    /* Replacing a running timeline cancels the first and notifies for it. */
+    ui_play_timeline(1000, kTimelineA);
+    pump(50);
+    ui_play_timeline(1000, kTimelineB);
+    CHECK(count_event("1000|roll|animCancel|0") == 1);
+    CHECK(count_event("1000|roll|animEnd|0") == 0);
+    pump(600);
+    CHECK(count_event("1000|b|animEnd|0") == 1);
+    CHECK(count_event("1000|roll|animEnd|0") == 0);
+
+    /* Explicit cancellation is reported once and never completed later. */
+    g_uiEvents.clear();
+    ui_play_timeline(1000, kTimelineA);
+    pump(50);
+    ui_cancel_timelines(1000);
+    CHECK(count_event("1000|roll|animCancel|0") == 1);
+    pump(600);
+    CHECK(count_event("1000|roll|animEnd|0") == 0);
+
+    /* A timeline for a screen that is not built is a no-op: it must not touch
+     * this screen's nodes and must not emit anything. A cancelled timeline
+     * leaves the node where it stopped; only a new play or a rebuild resets it. */
+    const int stopped_x = lv_obj_get_x(g1);
+    g_uiEvents.clear();
+    ui_play_timeline(1001, kTimelineA);
+    pump(400);
+    CHECK(g_uiEvents.empty());
+    CHECK(lv_obj_get_x(g1) == stopped_x);
+
+    /* Rebuilding the screen cancels silently (no stale event for a screen that
+     * is going away) and puts every group back at its built pose. */
+    g_uiEvents.clear();
+    ui_play_timeline(1000, kTimelineA);
+    pump(50);
+    launch_screen(1000, kDpi, theme);
+    pump(150);
+    CHECK(g_uiEvents.empty());
+    lv_obj_t* rebuilt = ui_test_node("g1");
+    CHECK(rebuilt != nullptr);
+    if (rebuilt) {
+        CHECK(lv_obj_get_x(rebuilt) == timeline_px(10));
+        CHECK(lv_obj_get_y(rebuilt) == timeline_px(20));
+        CHECK(lv_obj_get_style_transform_scale_x(rebuilt, LV_PART_MAIN) == 384);
+        CHECK(lv_obj_get_style_transform_rotation(rebuilt, LV_PART_MAIN) == 100);
+        CHECK(lv_obj_get_style_opa(rebuilt, LV_PART_MAIN) == 255);
+    }
+    pump(500);
+    CHECK(g_uiEvents.empty());
+
+    ui_reset_app_screen();
+    g_uiEvents.clear();
+}
+
+static void test_timeline_reduced_motion_lands_immediately() {
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kTimelineJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_t* g1 = ui_test_node("g1");
+    CHECK(g1 != nullptr);
+    if (!g1) {
+        ui_reset_app_screen();
+        return;
+    }
+    const int base_x = lv_obj_get_x(g1);
+    const lvgl_anim::MotionConfig saved = lvgl_anim::motion_config();
+
+    lvgl_anim::MotionConfig off = saved;
+    off.animator_scale = 0.f;
+    lvgl_anim::set_motion_config(off);
+
+    ui_play_timeline(1000, kTimelineA);
+    lv_obj_update_layout(lv_screen_active());
+    /* No intermediate frames: the end pose and one completion event, right away. */
+    CHECK(lv_obj_get_x(g1) == base_x + timeline_px(40));
+    CHECK(lv_obj_get_style_opa(g1, LV_PART_MAIN) == 0);
+    CHECK(count_event("1000|roll|animEnd|0") == 1);
+    pump(800);
+    CHECK(count_event("1000|roll|animEnd|0") == 1);
+
+    lvgl_anim::set_motion_config(saved);
+    ui_reset_app_screen();
+    g_uiEvents.clear();
+}
+
+static void test_group_geometry_and_lint() {
+    static const char* kJson =
+        "[{\"id\":\"outer\",\"t\":\"canvas\",\"w\":240,\"h\":160,\"children\":["
+        "{\"id\":\"g1\",\"t\":\"group\",\"x\":10,\"y\":10,\"w\":80,\"h\":80,\"px\":40,\"py\":40,"
+        "\"scale\":1.5,\"children\":["
+        "{\"id\":\"inner\",\"t\":\"group\",\"x\":4,\"y\":4,\"w\":40,\"h\":40,\"children\":["
+        "{\"t\":\"rect\",\"x\":0,\"y\":0,\"w\":40,\"h\":40,\"radius\":6,"
+        "\"fill\":{\"k\":\"solid\",\"a\":16777215}}]},"
+        "{\"t\":\"circle\",\"cx\":60,\"cy\":60,\"r\":12,\"fill\":{\"k\":\"solid\",\"a\":0}}]}]}]";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_update_layout(lv_screen_active());
+    pump(50);
+
+    lv_obj_t* g1 = ui_test_node("g1");
+    lv_obj_t* inner = ui_test_node("inner");
+    CHECK(g1 != nullptr);
+    CHECK(inner != nullptr);
+    if (!g1 || !inner) {
+        ui_reset_app_screen();
+        return;
+    }
+    CHECK(lv_obj_get_x(g1) == timeline_px(10));
+    CHECK(lv_obj_get_y(g1) == timeline_px(10));
+    CHECK(lv_obj_get_width(g1) == timeline_px(80));
+    /* The pivot is group-local and therefore inside the layer. */
+    CHECK(lv_obj_get_style_transform_pivot_x(g1, LV_PART_MAIN) == timeline_px(40));
+    CHECK(lv_obj_get_style_transform_scale_x(g1, LV_PART_MAIN) == 384);
+    /* Nested groups are real children of the outer group. */
+    CHECK(lv_obj_get_parent(inner) == g1);
+    /* Groups are decorative: a group must never swallow a tap from an ancestor. */
+    CHECK(!lv_obj_is_clickable(g1));
+    CHECK(!lv_obj_is_clickable(inner));
+    /* The group layer does not clip its children. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    CHECK(lv_obj_has_flag(g1, LV_OBJ_FLAG_OVERFLOW_VISIBLE));
+#pragma GCC diagnostic pop
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    UiLayoutIssue issues[32];
+    const int n = ui_layout_check(lv_screen_active(), issues, 32);
+    if (n > 0) {
+        std::fprintf(stderr, "GROUP layout: %d issue(s), first %s\n", n,
+                     issues[0].what ? issues[0].what : "?");
+    }
+    CHECK(n == 0);
+
+    ui_reset_app_screen();
+}
+
 static uint8_t g_matrix_buf[1600 * 40 * 4];
 
 /* Dev-only tree dump (LVGL_DUMP_TREE=1): coords, size, content width and child
@@ -722,6 +1009,176 @@ static void test_layout_matrix() {
     set_display_size(kWidth, kHeight, kDpi);
 }
 
+/* ---- Full-height roots, growing spacers and row buttons (RT-003, RT-014) --- */
+
+/* A root column that fills the body, with a growing spacer that pushes the
+ * action to the bottom. */
+static const char* kFillColumnJson =
+    "[{\"id\":\"root\",\"t\":\"column\",\"grow\":true,\"gap\":8,\"pad\":16,\"children\":["
+    "{\"id\":\"hero\",\"t\":\"label\",\"size\":20,\"text\":\"Hero\"},"
+    "{\"t\":\"spacer\",\"grow\":true},"
+    "{\"id\":\"roll\",\"t\":\"button\",\"text\":\"Roll\",\"fill\":true}"
+    "]}]";
+
+/* Two filling buttons in one row: the first must not consume the whole line. */
+static const char* kRowButtonsJson =
+    "[{\"id\":\"root\",\"t\":\"column\",\"grow\":true,\"gap\":8,\"pad\":16,\"children\":["
+    "{\"id\":\"row\",\"t\":\"row\",\"gap\":8,\"children\":["
+    "{\"id\":\"keep\",\"t\":\"button\",\"text\":\"Keep\",\"fill\":true},"
+    "{\"id\":\"discard\",\"t\":\"button\",\"text\":\"Discard\",\"fill\":true}"
+    "]},"
+    "{\"t\":\"spacer\",\"grow\":true}"
+    "]}]";
+
+/* More content than a short landscape body holds, so it has to scroll. */
+static const char* kDenseJson =
+    "[{\"id\":\"root\",\"t\":\"column\",\"grow\":true,\"gap\":10,\"pad\":16,\"children\":["
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row one\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row two\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row three\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row four\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row five\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row six\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row seven\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row eight\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row nine\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row ten\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row eleven\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row twelve\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row thirteen\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row fourteen\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row fifteen\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row sixteen\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row seventeen\"},"
+    "{\"t\":\"label\",\"size\":22,\"text\":\"Row eighteen\"},"
+    "{\"id\":\"tail\",\"t\":\"spacer\",\"grow\":true},"
+    "{\"id\":\"done\",\"t\":\"button\",\"text\":\"Done\",\"fill\":true}"
+    "]}]";
+
+static void test_fill_layout_matrix() {
+    struct Case { int w; int h; int dpi; const char* name; bool expects_scroll; };
+    static const Case kCases[] = {
+        /* The dense screen has 18 rows: it scrolls on the two small bodies and
+         * fits (no scroll) on the two tall ones. */
+        { 640, 960, 240, "640x960@240", true },
+        { 1080, 2392, 480, "1080x2392@480", false },
+        { 1440, 3200, 560, "1440x3200@560", false },
+        { 1280, 800, 240, "1280x800@240 landscape", true },
+    };
+
+    UiTheme theme{};
+    ui_register_app_screen(1002, "Fill", true, false, kFillColumnJson);
+    ui_register_app_screen(1003, "Row", true, false, kRowButtonsJson);
+    ui_register_app_screen(1004, "Dense", true, false, kDenseJson);
+
+    for (const Case& c : kCases) {
+        set_display_size(c.w, c.h, c.dpi);
+
+        /* 1. A filled root column spans the body, and the growing spacer puts
+         *    the action at the bottom instead of under the heading. */
+        launch_screen(1002, c.dpi, theme);
+        pump(200);
+        lv_obj_update_layout(lv_screen_active());
+        pump(50);
+        {
+            lv_obj_t* root = ui_test_node("root");
+            lv_obj_t* hero = ui_test_node("hero");
+            lv_obj_t* roll = ui_test_node("roll");
+            CHECK(root != nullptr);
+            CHECK(hero != nullptr);
+            CHECK(roll != nullptr);
+            if (root && hero && roll) {
+                lv_obj_t* body = lv_obj_get_parent(root);
+                CHECK(body != nullptr);
+                if (body) {
+                    const int body_h = lv_obj_get_content_height(body);
+                    const int root_h = lv_obj_get_height(root);
+                    if (std::abs(root_h - body_h) > 2) {
+                        std::fprintf(stderr,
+                                     "FILL %s: root column %d px, body content %d px\n",
+                                     c.name, root_h, body_h);
+                    }
+                    CHECK(std::abs(root_h - body_h) <= 2);
+                    lv_area_t h, r, b;
+                    lv_obj_get_coords(hero, &h);
+                    lv_obj_get_coords(roll, &r);
+                    lv_obj_get_coords(body, &b);
+                    CHECK(r.y1 > h.y2 + body_h / 3);
+                    CHECK(r.y2 <= b.y2 + 2);
+                }
+                UiLayoutIssue issues[32];
+                CHECK(ui_layout_check(lv_screen_active(), issues, 32) == 0);
+            }
+        }
+
+        /* 2. Two filling buttons share the row (the RT-003 regression). */
+        launch_screen(1003, c.dpi, theme);
+        pump(200);
+        lv_obj_update_layout(lv_screen_active());
+        pump(50);
+        {
+            lv_obj_t* keep = ui_test_node("keep");
+            lv_obj_t* discard = ui_test_node("discard");
+            lv_obj_t* row = ui_test_node("row");
+            CHECK(keep != nullptr);
+            CHECK(discard != nullptr);
+            if (keep && discard && row) {
+                lv_area_t a, b;
+                lv_obj_get_coords(keep, &a);
+                lv_obj_get_coords(discard, &b);
+                const int wa = lv_obj_get_width(keep);
+                const int wb = lv_obj_get_width(discard);
+                if (std::abs(wa - wb) > 2) {
+                    std::fprintf(stderr, "ROW %s: button widths %d and %d\n", c.name, wa, wb);
+                }
+                CHECK(std::abs(wa - wb) <= 2);
+                CHECK(wa > 0);
+                CHECK(a.y1 == b.y1);
+                CHECK(a.x2 <= b.x1);
+                /* Neither button may eat the whole line: that is how the second
+                 * one used to disappear. */
+                CHECK(wa < lv_obj_get_content_width(row) - 4);
+            }
+            UiLayoutIssue issues[32];
+            CHECK(ui_layout_check(lv_screen_active(), issues, 32) == 0);
+        }
+
+        /* 3. Dense content scrolls on a short body, and the growing spacer
+         *    collapses to nothing rather than pushing the action off-screen. */
+        launch_screen(1004, c.dpi, theme);
+        pump(200);
+        lv_obj_update_layout(lv_screen_active());
+        pump(50);
+        {
+            lv_obj_t* root = ui_test_node("root");
+            lv_obj_t* tail = ui_test_node("tail");
+            lv_obj_t* done = ui_test_node("done");
+            CHECK(root != nullptr);
+            CHECK(tail != nullptr);
+            CHECK(done != nullptr);
+            if (root && tail && done) {
+                lv_obj_t* body = lv_obj_get_parent(root);
+                CHECK(body != nullptr);
+                if (body) {
+                    const int scroll_bottom = lv_obj_get_scroll_bottom(body);
+                    const int spacer_h = lv_obj_get_height(tail);
+                    if (c.expects_scroll) {
+                        CHECK(scroll_bottom > 0);
+                        CHECK(spacer_h <= 2);
+                    } else {
+                        CHECK(scroll_bottom == 0);
+                    }
+                }
+            }
+            UiLayoutIssue issues[32];
+            CHECK(ui_layout_check(lv_screen_active(), issues, 32) == 0);
+        }
+    }
+
+    ui_reset_app_screen();
+    set_display_size(kWidth, kHeight, kDpi);
+}
+
 int main() {
     setup_display();
     make_input();
@@ -739,6 +1196,12 @@ int main() {
         { "polygon_gradient_is_resolved_in_shape_space",
           test_polygon_gradient_is_resolved_in_shape_space },
         { "full_bleed_caps_text_width", test_full_bleed_caps_text_width },
+        { "timeline_final_frame_and_completion", test_timeline_final_frame_and_completion },
+        { "timeline_visibility_and_zero_duration", test_timeline_visibility_and_zero_duration },
+        { "timeline_cancel_replace_and_reset", test_timeline_cancel_replace_and_reset },
+        { "timeline_reduced_motion_lands_immediately", test_timeline_reduced_motion_lands_immediately },
+        { "group_geometry_and_lint", test_group_geometry_and_lint },
+        { "fill_layout_matrix", test_fill_layout_matrix },
         { "layout_matrix", test_layout_matrix },
     };
     for (const auto& test : tests) {

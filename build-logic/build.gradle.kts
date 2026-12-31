@@ -5,6 +5,11 @@ plugins {
     `kotlin-dsl`
 }
 
+// Coordinates the framework's own test dependencies use to consume the Play
+// compliance rules from this included build.
+group = "com.lvgl.android"
+version = "1.0"
+
 repositories {
     mavenCentral()
     google()
@@ -12,6 +17,7 @@ repositories {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation(gradleTestKit())
 }
 
 gradlePlugin {

@@ -15,6 +15,8 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import com.lvgl.android.build.play.PlayComplianceExtension
+import com.lvgl.android.build.play.registerPlayCompliance
 import java.io.File
 
 /** DSL surface of the `com.lvgl.android.app` plugin. */
@@ -85,7 +87,7 @@ abstract class CreateLvglAppTask : DefaultTask() {
     }
 }
 
-/** Adds the `lvglApp` extension and the `createLvglApp` task to a project. */
+/** Adds the `lvglApp` and `playCompliance` extensions and their tasks. */
 class LvglAppPlugin : Plugin<Project> {
 
     override fun apply(project: Project) {
@@ -95,6 +97,16 @@ class LvglAppPlugin : Plugin<Project> {
             project.objects,
         )
         extension.rootDir.convention(project.layout.projectDirectory)
+
+        /* Consumer apps reuse the framework's Play gate: the same detector the
+         * sample app and the template are held to, with the app's own permission
+         * set and files. [BC-051] */
+        val play = project.extensions.create(
+            "playCompliance",
+            PlayComplianceExtension::class.java,
+            project.objects,
+        )
+        project.registerPlayCompliance(play)
 
         project.tasks.register(
             "createLvglApp",

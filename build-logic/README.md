@@ -60,6 +60,26 @@ rejected), because it is used verbatim as the namespace, application id and
 `LvglActivity` extends `AppCompatActivity`, so appcompat has to be on the
 generated module's compile classpath.
 
+## Consumer Play gate
+
+The same plugin registers a `playCompliance` extension and task (group
+`verification`), which runs the framework's Google Play rules against the
+module directory. A module with no runtime permissions and no extra files needs
+no configuration:
+
+```kotlin
+playCompliance {
+    allowedPermissions = listOf("android.permission.INTERNET")
+    requiredFiles = listOf("PRIVACY.md")
+    requiredActivityFile = "app/src/main/java/com/example/myapp/LicensesActivity.kt"
+}
+
+./gradlew playCompliance
+```
+
+The task fails with the file and reason for every violation; a missing manifest
+or build file is an error, never a pass. See `docs/play-store.md`. [BC-051]
+
 ## Tests
 
 Run the generator tests standalone:

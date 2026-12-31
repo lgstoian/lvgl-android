@@ -39,6 +39,7 @@ class MainActivity : LvglActivity() {
                 1002 -> HybridSampleActivity::class.java
                 1003 -> DrawingSampleActivity::class.java
                 1004 -> FullBleedSampleActivity::class.java
+                1005 -> TimelineDemoActivity::class.java
                 else -> null
             }
         }

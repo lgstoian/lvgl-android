@@ -1,6 +1,6 @@
 # Accessibility and TalkBack
 
-> Applies to v1.4.3. This page states exactly what the framework exposes to
+> Applies to v1.5.0. This page states exactly what the framework exposes to
 > Android accessibility services and what it does not. It is deliberately
 > explicit: an LVGL canvas is not automatically a tree of Android views, so a
 > screen that needs full platform semantics should be built as a native view.
@@ -54,9 +54,12 @@ announcement from code:
 - `LvglAccessibilityManager` — wraps `AccessibilityManager`; `isEnabled()`,
   `isTouchExplorationEnabled`, state-change listeners, `announce(text)`,
   `setFocusable(id, …)`, `setContentDescription(id, …)`.
-- `LvglScreenReader` — posts a real
+- `LvglScreenReader` - posts a real
   `AccessibilityEvent.TYPE_ANNOUNCEMENT` on the UI thread; safe to call from
-  the LVGL thread via `LvglAccessibilityHelper.announce(context, text)`.
+  the LVGL thread via `LvglAccessibilityHelper.announce(context, text)`. When
+  no accessibility service is enabled the announcement is dropped with a log
+  line instead of calling the platform with accessibility off (API 35+ throws
+  `IllegalStateException("Accessibility off")` in that case). [BC-053]
 - `LvglAccessibilityDelegate` — per-id `dispatchFocusGained(description)` /
   `dispatchFocusLost()`.
 - `LvglFocusNavigation` — D-pad/keyboard focus over numeric ids.

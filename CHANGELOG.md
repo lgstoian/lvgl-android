@@ -5,7 +5,83 @@ All notable changes to the LVGL Android Framework are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-31
+
+Animated assemblies: app screens can now put a body, pips and a face inside one
+transformable canvas group and hand the whole motion to a native timeline on the
+LVGL render thread, with one completion or cancellation event instead of a
+per-frame Kotlin callback. Full-height roots and growing spacers let a screen use
+the whole content area. The Play compliance rules are now shared through
+`build-logic` and run as a `playCompliance` task in consumer apps, the bundled
+font coverage is guarded, and an announcement with accessibility off no longer
+crashes on API 35+. VersionCode 12.
+
+### Added
+
+- **Transformable canvas groups and native timelines.** `CanvasScope.group(...)`
+  creates a transformable LVGL group with group-local coordinates and pivot;
+  `LvglTimeline`/`LvglTrack` describe translation, rotation, scale, opacity and
+  discrete visibility; `LvglUi.playAnimation()` sends the timeline once and the
+  toolkit ticks it on the LVGL render thread, emitting
+  `LvglUiEvent.AnimationEnd` after the final frame and
+  `LvglUiEvent.AnimationCancelled` when a timeline is replaced or cancelled. No
+  Kotlin callback runs per frame. A timeline runs only on the built screen, a
+  new timeline replaces the previous one, `SCALE` tracks multiply the built
+  scale, and a reduced-motion device (`animator_scale == 0`) lands on the final
+  frame immediately and emits one `AnimationEnd`. [BC-049]
+- **Full-height DSL layouts.** `column(..., fill = true)` and
+  `row(..., fill = true)` grow to fill their flex parent, and
+  `spacer(grow = true)` absorbs free space along the parent's main axis. A
+  filled root gets `min_height: 100%` so a dense screen still scrolls instead of
+  clipping its range. [BC-050]
+- **Timeline Demo screen** (app screen 1005) in the sample app: 40 dice groups
+  in a 3 x 14 canvas, Roll 1 / 10 / 40 and Cancel buttons, completion and
+  cancellation counters, and a screen-reader announcement on landing. It is also
+  the measured screen for v1.5.0 in `docs/performance.md`.
+- **Play compliance for consumer apps.** The `com.lvgl.android.app` plugin now
+  exposes a `playCompliance { ... }` extension and a `playCompliance` task; the
+  detector lives in `build-logic` (`com.lvgl.android.build.play.PlayRules`) and
+  is the single implementation used by the sample app, the template and consumer
+  apps. [BC-051]
+- **Font coverage guard.** `FontCoverageGuardTest` fails the build on any
+  character in `strings.xml` outside the bundled Montserrat subsets (ASCII, the
+  degree sign and the bullet), so a missing glyph cannot ship as a tofu box.
+  [BC-052]
+- **Announcement fallback.** `LvglScreenReader.announce()` drops the event when
+  accessibility is off instead of throwing `IllegalStateException("Accessibility
+  off")` on API 35+; `LvglScreenReaderTest` covers both states. [BC-053]
+- Native timeline, group and fill/grow tests in `native-tests` (including
+  cancel/replace/reset, reduced motion, nested group geometry and the layout
+  matrix), `LvglTimelineTest` wire-format tests, and the timeline demo row in
+  the release smoke walk.
+
+### Fixed
+
+- **`fillWidth` buttons in a row.** A `fillWidth = true` button always received
+  `width: 100%`; inside a flex row the first button consumed the line and its
+  siblings disappeared. Row buttons now use `flex_grow(1)`; column buttons keep
+  full width.
+- **`LvglUI.cancelAnimations(screenId)` cancels only that screen.** The native
+  cancellation path now receives the screen id instead of cancelling every
+  timeline in the engine.
+- **A duplicate animatable group id is logged** instead of silently moving the
+  wrong node; the timeline base values are keyed to the built screen's nodes.
+- **The timeline timer writes only changed group properties.** A style setter
+  invalidates the old and new draw area even for an unchanged value, and the
+  timer runs every 10 ms; faces that only toggle visibility no longer invalidate
+  every tick. Raising LVGL's invalidation buffer was measured slower and is not
+  done. [BC-054]
+
+### Changed
+
+- **Play rules moved to `build-logic`.** `PlayRules`, `PlayModule` and
+  `PlayViolation` moved out of the guard tests so the sample app, the template
+  and consumer apps share one implementation; the library's unit tests depend on
+  the included build through composite substitution.
+- Docs: `docs/play-store.md` documents the consumer `playCompliance` task,
+  `docs/public-api.md` documents the timeline semantics and typography, and the
+  agent breadcrumbs record the group/timeline/fill/Play/font/announce decisions
+  (BC-049 to BC-053).
 
 ## [1.4.3] - 2026-12-30
 

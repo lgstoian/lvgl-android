@@ -57,6 +57,17 @@ object LvglScreenReader {
      */
     fun announce(activity: Activity, text: String) {
         activity.runOnUiThread {
+            /* Sending an accessibility event while no service is enabled throws
+             * IllegalStateException("Accessibility off") from API 35 on, and an
+             * app that announces to a screen reader it does not have must not
+             * crash. The manager is the single source of truth for both the
+             * enabled state and the event sink. */
+            val manager = activity.getSystemService(Context.ACCESSIBILITY_SERVICE)
+                as? AccessibilityManager
+            if (manager == null || !manager.isEnabled) {
+                Log.d(TAG, "Announcement dropped: accessibility is off")
+                return@runOnUiThread
+            }
             val view = activity.window.decorView
             val event = AccessibilityEvent.obtain(
                 AccessibilityEvent.TYPE_ANNOUNCEMENT

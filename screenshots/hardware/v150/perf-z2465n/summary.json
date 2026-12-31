@@ -1,0 +1,50 @@
+[
+    {
+        "Dice":  "roll_1",
+        "Taps":  24,
+        "Windows":  23,
+        "FpsSamples":  "83,105,102,96,104,105,104,104,104,105,106,110,96,106,105,106,105,104,103,106,104,116,63",
+        "FpsMedian":  104,
+        "AvgMs":  10,
+        "MinMs":  0,
+        "MaxMs":  44,
+        "Frames":  3090,
+        "Stalls":  0,
+        "Missed":  "6496",
+        "IntervalMs":  "16.67",
+        "MemBeforeKb":  56896,
+        "MemAfterKb":  57406
+    },
+    {
+        "Dice":  "roll_10",
+        "Taps":  24,
+        "Windows":  22,
+        "FpsSamples":  "58,21,12,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,115",
+        "FpsMedian":  11,
+        "AvgMs":  30,
+        "MinMs":  2,
+        "MaxMs":  117,
+        "Frames":  1087,
+        "Stalls":  0,
+        "Missed":  "2114",
+        "IntervalMs":  "16.67",
+        "MemBeforeKb":  55768,
+        "MemAfterKb":  61453
+    },
+    {
+        "Dice":  "roll_40",
+        "Taps":  24,
+        "Windows":  22,
+        "FpsSamples":  "58,23,11,9,11,10,11,12,12,10,11,12,9,12,12,12,11,9,12,12,64,88",
+        "FpsMedian":  12,
+        "AvgMs":  30,
+        "MinMs":  0,
+        "MaxMs":  158,
+        "Frames":  1120,
+        "Stalls":  0,
+        "Missed":  "6507",
+        "IntervalMs":  "16.67",
+        "MemBeforeKb":  55848,
+        "MemAfterKb":  74879
+    }
+]

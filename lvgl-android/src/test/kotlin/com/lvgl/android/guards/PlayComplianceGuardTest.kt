@@ -6,6 +6,9 @@
 package com.lvgl.android.guards
 
 import com.lvgl.android.TestRepo
+import com.lvgl.android.build.play.PlayModule
+import com.lvgl.android.build.play.PlayViolation
+import com.lvgl.android.build.play.PlayRules
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,11 +17,12 @@ import java.io.File
 /**
  * Machine-checkable Google Play readiness rules.
  *
- * Every rule is detected by [GuardRules.detectPlayComplianceViolations], the
+ * Every rule is detected by [PlayRules.detectViolations], the
  * same pure function the canary suite exercises with broken and clean fixtures.
  *
  * @breadcrumb BC-035
  * @breadcrumb BC-037
+ * @breadcrumb BC-051
  * @guard-rule rule=play-compliance test=PlayComplianceGuardTest
  */
 class PlayComplianceGuardTest {
@@ -31,13 +35,13 @@ class PlayComplianceGuardTest {
     private fun locateRepoRoot(): File = TestRepo.root
 
     /** The sample app's Play surface; the template's is checked separately. */
-    private val sample = GuardRules.PlayModule(
+    private val sample = PlayModule(
         allowedPermissions = setOf("android.permission.CAMERA"),
         requiredActivityFile = "app/src/main/java/com/lvgl/sample/LicensesActivity.kt",
         requiredFiles = listOf("PRIVACY.md", "docs/play-store.md"),
     )
 
-    private fun violations(): List<GuardRules.Violation> {
+    private fun violations(): List<PlayViolation> {
         assertTrue("app/build.gradle.kts must exist", appBuild.isFile)
         assertTrue("AndroidManifest.xml must exist", manifest.isFile)
         assertTrue("strings.xml must exist", strings.isFile)
@@ -51,7 +55,7 @@ class PlayComplianceGuardTest {
             val file = File(repoRoot, path)
             if (file.isFile) file.readText() else ""
         }
-        return GuardRules.detectPlayComplianceViolations(
+        return PlayRules.detectViolations(
             module = sample,
             appBuildText = appBuild.readText(),
             manifestText = manifest.readText(),

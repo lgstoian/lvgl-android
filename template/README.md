@@ -97,9 +97,22 @@ The template is release-ready by default; these are the remaining human steps.
 
 The framework's `PlayComplianceGuardTest` and `TemplatePlayComplianceGuardTest`
 check this project as a module (permissions, `targetSdk`, 64-bit ABIs, R8,
-backup/locale XML, licences screen, `PRIVACY.md`). Run them with
-`./gradlew :lvgl-android:testDebugUnitTest`; a new permission needs an entry in
-`GuardRules.PlayModule.allowedPermissions`.
+backup/locale XML, licences screen, `PRIVACY.md`). The rules live in `PlayRules`
+(`build-logic`, package `com.lvgl.android.build.play`).
+
+A copied app that applies the `com.lvgl.android.app` plugin can run the same
+gate itself with `./gradlew playCompliance` after declaring what it adds:
+
+```kotlin
+playCompliance {
+    allowedPermissions = listOf("android.permission.INTERNET")
+    requiredFiles = listOf("PRIVACY.md")
+    requiredActivityFile = "app/src/main/java/com/example/lvglapp/LicensesActivity.kt"
+}
+```
+
+A new permission must be listed there (and in the framework's
+`TemplatePlayComplianceGuardTest` when the template itself gains one).
 
 Build the release you would upload with:
 
@@ -109,7 +122,7 @@ Build the release you would upload with:
 
 ## After the library is published
 
-The dependency `com.lvgl.android:lvgl-android:1.4.3` is the same coordinate the
+The dependency `com.lvgl.android:lvgl-android:1.5.0` is the same coordinate the
 composite build substitutes locally. Once the library is published to a Maven
 repository, add that repository to `dependencyResolutionManagement` and remove
 the `includeBuild` block — the app keeps building unchanged.

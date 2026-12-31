@@ -9,6 +9,8 @@ import com.lvgl.android.annotations.AnnotationValidator
 import com.lvgl.android.annotations.MachineCommentParser
 import com.lvgl.android.annotations.MiniJson
 import com.lvgl.android.annotations.SourceComments
+import com.lvgl.android.build.play.PlayModule
+import com.lvgl.android.build.play.PlayRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -412,7 +414,7 @@ class GuardCanaryTest {
     // ---- fail-closed wiring canaries ---------------------------------------
 
     /** The sample app's Play surface, shared by the Play canaries. */
-    private val playModule = GuardRules.PlayModule(
+    private val playModule = PlayModule(
         allowedPermissions = setOf("android.permission.CAMERA"),
         requiredActivityFile = "app/src/main/java/com/lvgl/sample/LicensesActivity.kt",
         requiredFiles = listOf("PRIVACY.md", "docs/play-store.md"),
@@ -497,7 +499,7 @@ class GuardCanaryTest {
                 ),
             files = clean.files + ("app/src/main/res/xml/locales_config.xml" to ""),
         )
-        val hits = GuardRules.detectPlayComplianceViolations(
+        val hits = PlayRules.detectViolations(
             playModule, broken.build, broken.manifest, broken.strings, broken.files
         )
         listOf(
@@ -514,7 +516,7 @@ class GuardCanaryTest {
     @Test
     fun playComplianceDetectorCatchesWrongActivityExportedValues() {
         val clean = cleanPlayFixture()
-        val noFilterExported = GuardRules.detectPlayComplianceViolations(
+        val noFilterExported = PlayRules.detectViolations(
             playModule,
             clean.build,
             clean.manifest.replace(
@@ -531,7 +533,7 @@ class GuardCanaryTest {
             },
         )
 
-        val filterNotExported = GuardRules.detectPlayComplianceViolations(
+        val filterNotExported = PlayRules.detectViolations(
             playModule,
             clean.build,
             clean.manifest.replace(
@@ -592,12 +594,45 @@ class GuardCanaryTest {
         )
     }
 
+    // ---- font coverage ------------------------------------------------------
+
+    @Test
+    fun unsupportedGlyphsAreDetected() {
+        val clean = listOf(
+            "strings.xml" to
+                "<resources><string name=\"a\">Keep, go: 40\u00B0 \u2022 ready</string></resources>",
+        )
+        assertTrue(
+            "Canary failed: ASCII, degree sign and bullet must pass",
+            GuardRules.detectUnsupportedGlyphs(clean).isEmpty(),
+        )
+
+        val broken = listOf(
+            "strings.xml" to
+                "<resources><string name=\"a\">Power \u00B7 volume\u2014now</string></resources>",
+        )
+        val hits = GuardRules.detectUnsupportedGlyphs(broken)
+        assertTrue(
+            "Canary failed: the middle dot and the em dash must be reported",
+            hits.size == 2 && hits.all { "not covered by the bundled Montserrat" in it.reason },
+        )
+
+        val commentOnly = listOf(
+            "strings.xml" to
+                "<!-- note: \u00B7 and \u2014 in a comment --><resources><string name=\"a\">ok</string></resources>",
+        )
+        assertTrue(
+            "Canary failed: a non-covered glyph in an XML comment must not count",
+            GuardRules.detectUnsupportedGlyphs(commentOnly).isEmpty(),
+        )
+    }
+
     @Test
     fun playModulePrefixScopesEveryPath() {
         val clean = cleanPlayFixture()
         val module = playModule.copy(prefix = "template/")
         val prefixed = clean.files.entries.associate { (path, text) -> "template/" + path to text }
-        val ok = GuardRules.detectPlayComplianceViolations(
+        val ok = PlayRules.detectViolations(
             module, clean.build, clean.manifest, clean.strings, prefixed
         )
         assertTrue(
@@ -609,7 +644,7 @@ class GuardCanaryTest {
         /* The same files under the unprefixed paths must not satisfy a
          * prefixed module: otherwise the prefix is decorative and the template
          * gate would pass on the sample app's files. */
-        val unprefixed = GuardRules.detectPlayComplianceViolations(
+        val unprefixed = PlayRules.detectViolations(
             module, clean.build, clean.manifest, clean.strings, clean.files
         )
         assertTrue(
@@ -621,7 +656,7 @@ class GuardCanaryTest {
     @Test
     fun playModuleReportsUnexpectedAndMissingPermissions() {
         val clean = cleanPlayFixture()
-        val hits = GuardRules.detectPlayComplianceViolations(
+        val hits = PlayRules.detectViolations(
             playModule.copy(allowedPermissions = setOf("android.permission.INTERNET")),
             clean.build, clean.manifest, clean.strings, clean.files
         )
@@ -638,7 +673,7 @@ class GuardCanaryTest {
     @Test
     fun playComplianceDetectorIgnoresCleanFixture() {
         val clean = cleanPlayFixture()
-        val hits = GuardRules.detectPlayComplianceViolations(
+        val hits = PlayRules.detectViolations(
             playModule, clean.build, clean.manifest, clean.strings, clean.files
         )
         assertTrue(

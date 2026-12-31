@@ -41,11 +41,12 @@ class LvglUiScope internal constructor() {
         card: Boolean = false,
         gapDp: Int = 8,
         padDp: Int = 16,
+        fill: Boolean = false,
         content: LvglUiScope.() -> Unit,
     ): LvglNode.Column {
         val scope = LvglUiScope()
         scope.content()
-        return add(LvglNode.Column("", scope.snapshot(), card, gapDp, padDp))
+        return add(LvglNode.Column("", scope.snapshot(), card, gapDp, padDp, fill))
     }
 
     /** Horizontal stack; [card] renders it as a Material 3 filled card. */
@@ -53,11 +54,12 @@ class LvglUiScope internal constructor() {
         card: Boolean = false,
         gapDp: Int = 8,
         padDp: Int = 16,
+        fill: Boolean = false,
         content: LvglUiScope.() -> Unit,
     ): LvglNode.Row {
         val scope = LvglUiScope()
         scope.content()
-        return add(LvglNode.Row("", scope.snapshot(), card, gapDp, padDp))
+        return add(LvglNode.Row("", scope.snapshot(), card, gapDp, padDp, fill))
     }
 
     /**
@@ -153,9 +155,12 @@ class LvglUiScope internal constructor() {
     /** 1 dp divider. */
     fun divider(id: String? = null): LvglNode.Divider = add(LvglNode.Divider(id ?: ""))
 
-    /** Fixed-size spacer. */
-    fun spacer(sizeDp: Int = 16, id: String? = null): LvglNode.Spacer =
-        add(LvglNode.Spacer(id ?: "", sizeDp))
+    /**
+     * Spacer. With [grow] it expands along the parent's main axis, which is how
+     * a column pushes a footer to the bottom or centres a block vertically.
+     */
+    fun spacer(sizeDp: Int = 16, id: String? = null, grow: Boolean = false): LvglNode.Spacer =
+        add(LvglNode.Spacer(id ?: "", sizeDp, grow))
 }
 
 /**
@@ -183,6 +188,35 @@ class CanvasScope internal constructor() {
     internal fun <T : LvglNode> add(node: T): T = node.also { children.add(it) }
 
     internal fun snapshot(): List<LvglNode> = children.toList()
+
+    /**
+     * A transformable group inside a canvas. Children use group-local dp
+     * coordinates. The group is the unit that native timelines translate,
+     * rotate, scale and fade.
+     */
+    fun group(
+        x: Float,
+        y: Float,
+        widthDp: Float,
+        heightDp: Float,
+        id: String? = null,
+        rotationDeg: Float = 0f,
+        pivotX: Float = widthDp / 2f,
+        pivotY: Float = heightDp / 2f,
+        scale: Float = 1f,
+        opacity: Int = 255,
+        visible: Boolean = true,
+        content: CanvasScope.() -> Unit,
+    ): LvglNode.Group {
+        val scope = CanvasScope()
+        scope.content()
+        return add(
+            LvglNode.Group(
+                id ?: "", x, y, widthDp, heightDp, scope.snapshot(),
+                rotationDeg, pivotX, pivotY, scale, opacity, visible,
+            )
+        )
+    }
 
     /** Filled circle, or a ring when [fill] is `null` and [stroke] is set. */
     fun circle(
@@ -324,6 +358,7 @@ internal fun assignNodeIds(nodes: List<LvglNode>): List<LvglNode> {
             is LvglNode.Column -> node.children.forEach(::collect)
             is LvglNode.Row -> node.children.forEach(::collect)
             is LvglNode.Canvas -> node.children.forEach(::collect)
+            is LvglNode.Group -> node.children.forEach(::collect)
             else -> Unit
         }
     }
@@ -342,6 +377,8 @@ internal fun assignNodeIds(nodes: List<LvglNode>): List<LvglNode> {
         is LvglNode.Row ->
             node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
         is LvglNode.Canvas ->
+            node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
+        is LvglNode.Group ->
             node.copy(id = node.id.ifEmpty { nextId() }, children = node.children.map(::walk))
         is LvglNode.Label -> node.copy(id = node.id.ifEmpty { nextId() })
         is LvglNode.Button -> node.copy(id = node.id.ifEmpty { nextId() })

@@ -1961,10 +1961,11 @@ void build_home_screen(int /*dpi*/) {
         { LV_SYMBOL_IMAGE,    "Drawing",          1003 },
         { LV_SYMBOL_EYE_OPEN, "Full Bleed",       1004 },
         { LV_SYMBOL_COPY,     "Hybrid",           1002 },
+        { LV_SYMBOL_PLAY,     "Timeline Demo",    1005 },
     };
-    static int demo_ids[11];
-    for (int i = 0; i < 11; i++) demo_ids[i] = kDemos[i].id;
-    for (int i = 0; i < 11; i++) {
+    static int demo_ids[12];
+    for (int i = 0; i < 12; i++) demo_ids[i] = kDemos[i].id;
+    for (int i = 0; i < 12; i++) {
         lv_obj_t* row = lv_obj_create(demos);
         lv_obj_set_width(row, LV_PCT(100));
         lv_obj_set_height(row, LV_SIZE_CONTENT);
