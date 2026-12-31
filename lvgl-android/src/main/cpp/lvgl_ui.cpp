@@ -1360,8 +1360,12 @@ static AnimEase parse_anim_ease(const std::string& e) {
 static void cancel_timeline_for(int screen_id) {
     for (auto it = g_timelines.begin(); it != g_timelines.end();) {
         if ((*it)->screen_id == screen_id) {
+            const std::string tag = (*it)->tag;
             if ((*it)->timer) lv_timer_delete((*it)->timer);
             it = g_timelines.erase(it);
+            /* Explicit replacement/cancel is observable; teardown cancels are
+             * silent so a rebuilt or left screen never receives stale events. */
+            ui_emit_event(screen_id, tag.c_str(), "animCancel", 0);
         } else {
             ++it;
         }
@@ -1431,7 +1435,16 @@ void ui_play_timeline(int screen_id, const char* json) {
 }
 
 void ui_cancel_timelines() {
+    /* Explicit cancellation notifies the app; callers that are tearing the
+     * screen down use the silent path in ui_build_app_screen / reset instead. */
+    std::vector<std::pair<int, std::string>> cancelled;
+    for (const auto& t : g_timelines) {
+        if (t) cancelled.emplace_back(t->screen_id, t->tag);
+    }
     cancel_timelines_silent();
+    for (const auto& c : cancelled) {
+        ui_emit_event(c.first, c.second.c_str(), "animCancel", 0);
+    }
 }
 
 /* -------------------------------------------------------------------------- */
