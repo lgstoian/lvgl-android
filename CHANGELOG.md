@@ -16,7 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   toolkit ticks it on the LVGL render thread, emitting
   `LvglUiEvent.AnimationEnd` after the final frame. No Kotlin callback runs per
   frame. [BC-049]
-- Native timeline and group wire-format tests (`LvglTimelineTest`).
+- **Full-height DSL layouts.** `column(..., fill = true)` and
+  `row(..., fill = true)` grow to fill their flex parent, and
+  `spacer(grow = true)` absorbs free space along the parent's main axis. Found
+  while making RollTheD use the whole display instead of only the top strip.
+  [BC-050]
+- Native timeline, group and fill/grow wire-format tests
+  (`LvglTimelineTest`).
 
 ### Fixed
 

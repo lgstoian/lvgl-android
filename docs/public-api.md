@@ -171,11 +171,16 @@ through a device.
 
 ### `LvglUiScope`
 
-The DSL scope. Containers: `column(card, gapDp, padDp) { ... }`,
-`row(...)`, and `canvas(widthDp, heightDp, clip, onClick) { ... }`. Leaves:
+The DSL scope. Containers: `column(card, gapDp, padDp, fill) { ... }`,
+`row(card, gapDp, padDp, fill) { ... }`, and
+`canvas(widthDp, heightDp, clip, onClick) { ... }`. A container with
+`fill = true` grows along its flex parent's main axis and fills its width; use
+it on a screen's root column so the screen uses the full content area. Leaves:
 `label`, `button`, `slider`, `toggle`, `checkbox`, `progress`, `arc`,
 `dropdown`, `divider`, `spacer`. Leaf builders take an optional `id` used by
-[LvglUi.updateNode]; `column` and `row` do not.
+[LvglUi.updateNode]; `column` and `row` do not. `spacer(grow = true)` expands to
+absorb free space in its parent column, pushing later children to the far end;
+`spacer(sizeDp)` keeps the fixed gap.
 
 ```kotlin
 dropdown(listOf("A", "B", "C"), selectedIndex = 0, id = "pick") { index ->

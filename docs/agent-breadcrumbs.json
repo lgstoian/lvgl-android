@@ -1061,6 +1061,30 @@
         "Do not set a fillWidth button to 100 percent width inside a flex row."
       ],
       "ai_hint": "When dice, dials or any multi-shape assembly must move as one object, build it from a canvas group and drive it with LvglTimeline instead of updating shapes per frame."
+    },
+    {
+      "id": "BC-050",
+      "title": "Screens fill the content area with fill containers and growing spacers",
+      "decision": "A Column or Row with fill = true sets flex_grow(1) and width 100% in its native container; a Spacer with grow = true starts at 1x1 and absorbs free space along the parent's main axis. Root app-screen columns use fill = true and growing spacers so content occupies the full body, with actions pinned near the bottom.",
+      "rationale": "RollTheD's first table stopped after roughly the top 60% of the display, leaving the rest of the screen blank. The DSL had no way to stretch a container or push a footer to the end of the scrollable scaffold body, whose child height is otherwise content-sized.",
+      "consequences": [
+        "A root column with fill = true fills the screen body rather than hugging its children at the top.",
+        "Growing spacers collapse to zero when the content is taller than the body, so the existing scroll fallback still works on short or dense screens.",
+        "A non-growing spacer keeps its fixed dp size, preserving existing layouts."
+      ],
+      "files": [
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglNode.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglUiScope.kt",
+        "lvgl-android/src/main/java/com/lvgl/android/ui/LvglJson.kt",
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp"
+      ],
+      "symbols": ["LvglNode.Column", "LvglNode.Spacer", "build_container"],
+      "see_also": ["BC-033", "BC-049"],
+      "do_not": [
+        "Do not set the growing spacer to a fixed dp height; it must stay 1px so flex_grow controls it.",
+        "Do not use fill = true on a child of a column where vertical growth would push siblings off-screen."
+      ],
+      "ai_hint": "When an app screen hugs the top of the display with unused space below, check the root column's fill flag and add grow spacers around the region that should absorb the free space."
     }
   ]
 }

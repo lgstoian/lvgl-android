@@ -34,6 +34,8 @@ sealed class LvglNode {
         val card: Boolean = false,
         val gapDp: Int = 8,
         val padDp: Int = 16,
+        /** Grow to fill the remaining main-axis space of a flex parent. */
+        val fill: Boolean = false,
     ) : LvglNode()
 
     /**
@@ -51,6 +53,8 @@ sealed class LvglNode {
         val card: Boolean = false,
         val gapDp: Int = 8,
         val padDp: Int = 16,
+        /** Grow to fill the remaining main-axis space of a flex parent. */
+        val fill: Boolean = false,
     ) : LvglNode()
 
     /**
@@ -183,7 +187,12 @@ sealed class LvglNode {
      * @property id stable node id assigned when the tree is encoded.
      * @property sizeDp the spacer size in dp.
      */
-    data class Spacer(override val id: String, val sizeDp: Int = 16) : LvglNode()
+    data class Spacer(
+        override val id: String,
+        val sizeDp: Int = 16,
+        /** Expand along the main axis to distribute free space in a flex parent. */
+        val grow: Boolean = false,
+    ) : LvglNode()
 
     /**
      * A transformable group of canvas shapes.

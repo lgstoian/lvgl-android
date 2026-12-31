@@ -41,11 +41,12 @@ class LvglUiScope internal constructor() {
         card: Boolean = false,
         gapDp: Int = 8,
         padDp: Int = 16,
+        fill: Boolean = false,
         content: LvglUiScope.() -> Unit,
     ): LvglNode.Column {
         val scope = LvglUiScope()
         scope.content()
-        return add(LvglNode.Column("", scope.snapshot(), card, gapDp, padDp))
+        return add(LvglNode.Column("", scope.snapshot(), card, gapDp, padDp, fill))
     }
 
     /** Horizontal stack; [card] renders it as a Material 3 filled card. */
@@ -53,11 +54,12 @@ class LvglUiScope internal constructor() {
         card: Boolean = false,
         gapDp: Int = 8,
         padDp: Int = 16,
+        fill: Boolean = false,
         content: LvglUiScope.() -> Unit,
     ): LvglNode.Row {
         val scope = LvglUiScope()
         scope.content()
-        return add(LvglNode.Row("", scope.snapshot(), card, gapDp, padDp))
+        return add(LvglNode.Row("", scope.snapshot(), card, gapDp, padDp, fill))
     }
 
     /**
@@ -153,9 +155,12 @@ class LvglUiScope internal constructor() {
     /** 1 dp divider. */
     fun divider(id: String? = null): LvglNode.Divider = add(LvglNode.Divider(id ?: ""))
 
-    /** Fixed-size spacer. */
-    fun spacer(sizeDp: Int = 16, id: String? = null): LvglNode.Spacer =
-        add(LvglNode.Spacer(id ?: "", sizeDp))
+    /**
+     * Spacer. With [grow] it expands along the parent's main axis, which is how
+     * a column pushes a footer to the bottom or centres a block vertically.
+     */
+    fun spacer(sizeDp: Int = 16, id: String? = null, grow: Boolean = false): LvglNode.Spacer =
+        add(LvglNode.Spacer(id ?: "", sizeDp, grow))
 }
 
 /**

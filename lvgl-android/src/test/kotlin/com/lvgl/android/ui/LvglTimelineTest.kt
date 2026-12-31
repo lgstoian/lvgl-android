@@ -57,6 +57,20 @@ class LvglTimelineTest {
     }
 
     @Test
+    fun fillContainersAndGrowSpacersEncodeTheirExpansion() {
+        val tree = listOf(
+            LvglNode.Column(
+                id = "root",
+                children = listOf(LvglNode.Spacer("gap", grow = true)),
+                fill = true,
+            )
+        )
+        val json = LvglJson.encode(tree)
+        assertTrue(json.contains("\"grow\":true"))
+        assertTrue(json.contains("\"t\":\"spacer\""))
+    }
+
+    @Test
     fun animationEventsExposeTimelineTagAsNodeId() {
         assertEquals("roll-9", LvglUiEvent.AnimationEnd("roll-9").nodeId)
         assertEquals("roll-9", LvglUiEvent.AnimationCancelled("roll-9").nodeId)

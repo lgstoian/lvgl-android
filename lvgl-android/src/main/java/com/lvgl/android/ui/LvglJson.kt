@@ -58,6 +58,7 @@ internal object LvglJson {
                 o.put("card", node.card)
                 o.put("gap", node.gapDp)
                 o.put("pad", node.padDp)
+                if (node.fill) o.put("grow", true)
                 o.putRaw("children", childArray(node.children))
             }
             is LvglNode.Row -> {
@@ -65,6 +66,7 @@ internal object LvglJson {
                 o.put("card", node.card)
                 o.put("gap", node.gapDp)
                 o.put("pad", node.padDp)
+                if (node.fill) o.put("grow", true)
                 o.putRaw("children", childArray(node.children))
             }
             is LvglNode.Label -> {
@@ -115,6 +117,7 @@ internal object LvglJson {
             is LvglNode.Spacer -> {
                 o.put("t", "spacer")
                 o.put("size", node.sizeDp)
+                if (node.grow) o.put("grow", true)
             }
             is LvglNode.Group -> {
                 o.put("t", "group")

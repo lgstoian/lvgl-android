@@ -1026,6 +1026,14 @@ static lv_obj_t* build_container(const JsonValue& node, lv_obj_t* parent,
     lv_obj_set_style_pad_column(box, gap, LV_PART_MAIN);
     lv_obj_set_style_pad_all(box, ui_dpx(node.get("pad").asInt(16), ui_dpi()),
                             LV_PART_MAIN);
+    /* fill = true stretches a column/row to use the rest of its flex parent.
+     * The toolkit's screen body is a growable flex column, so a root column
+     * with grow fills the whole content area instead of only the top strip.
+     * @breadcrumb BC-050 */
+    if (node.get("grow").asBool()) {
+        lv_obj_set_flex_grow(box, 1);
+        lv_obj_set_width(box, LV_PCT(100));
+    }
 
     const JsonValue& children = node.get("children");
     if (children.type == JsonValue::Array) build_children(children, box);
@@ -1110,8 +1118,15 @@ static lv_obj_t* build_node(const JsonValue& node, lv_obj_t* parent) {
         obj = ui_make_divider(parent);
     } else if (type == "spacer") {
         obj = ui_make_spacer(parent, UI_SPACE_MD);
-        lv_obj_set_size(obj, ui_dpx(node.get("size").asInt(16), ui_dpi()),
-                        ui_dpx(node.get("size").asInt(16), ui_dpi()));
+        if (node.get("grow").asBool()) {
+            /* A grow spacer starts at 1px and absorbs the parent's free space
+             * along its main axis, pushing later children to the far end. */
+            lv_obj_set_size(obj, 1, 1);
+            lv_obj_set_flex_grow(obj, 1);
+        } else {
+            lv_obj_set_size(obj, ui_dpx(node.get("size").asInt(16), ui_dpi()),
+                            ui_dpx(node.get("size").asInt(16), ui_dpi()));
+        }
     } else if (type == "canvas") {
         obj = build_canvas(node, parent);
         const JsonValue& children = node.get("children");
