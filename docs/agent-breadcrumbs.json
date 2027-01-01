@@ -1178,6 +1178,48 @@
         "Do not call lv_obj_set_style_* unconditionally from the timeline timer."
       ],
       "ai_hint": "If multi-dice animation frame time matters, implement the baked group/layer cache rather than tuning the invalidation buffer."
+    },
+    {
+      "id": "BC-055",
+      "title": "Animatable canvas groups render from baked snapshot images",
+      "decision": "build_group() marks the outermost animatable group in each canvas as a baked root. ui_build_app_screen() snapshots its children into one ARGB8888 draw buffer and renders it with an lv_image sibling (image rotation/scale/pivot API), while the original tree stays in a hidden wrapper. A nested group whose visibility is animated toggles the source object's HIDDEN flag and re-snapshots the root once per change; a transform or opacity track on a nested descendant falls back that root to the live style-transform tree.",
+      "rationale": "LVGL draws a transformed container by rendering its children into a layer every frame. The pattern both the Timeline Demo and RollTheD use is a transforming outer group with nested face groups toggled by visibility tracks. Snapshotting the assembly lets the image widget transform one cached bitmap, and the public timeline API does not change.",
+      "consequences": [
+        "Each baked root costs width*height*4 bytes (40 60dp dice at 3x density = about 5.2 MB); buffers are freed on screen rebuild/reset and on live fallback.",
+        "Nested group ids stay addressable for visibility tracks; nested transform/opacity tracks still work through the live path.",
+        "A snapshot that cannot be made (size, ext padding, allocation) logs a warning and falls back to the live group."
+      ],
+      "files": [
+        "lvgl-android/src/main/cpp/lvgl_ui.cpp",
+        "lvgl-android/src/main/cpp/lv_conf.h",
+        "lvgl-android/src/main/cpp/demo_ui.h",
+        "native-tests/test_main.cpp"
+      ],
+      "symbols": ["bake_make", "finalize_pending_bakes", "apply_baked_state", "unbake_root", "flush_dirty_bakes"],
+      "see_also": ["BC-049", "BC-054", "BC-056"],
+      "do_not": [
+        "Do not snapshot a group whose style inflates its draw area (border, shadow, built transform) into the same buffer without accounting for the padding; bake_make falls back instead.",
+        "Do not remove the hidden source tree while visibility tracks can target nested group ids."
+      ],
+      "ai_hint": "play_timeline_impl unbakes a root before reset when a track transforms a nested descendant; the live layer path is expected for that case."
+    },
+    {
+      "id": "BC-056",
+      "title": "Present the surface once per rendered frame, not once per invalidated area",
+      "decision": "display_flush_cb() acknowledges every non-final DIRECT-mode area flush with lv_display_flush_ready() and only locks the ANativeWindow, copies the full framebuffer and posts once, when lv_display_flush_is_last(disp) is true.",
+      "rationale": "In DIRECT mode LVGL calls the flush callback once per invalidated area, and the port ignored the area argument and copied and posted the whole display on every call. A timeline with 10-40 animated groups invalidates dozens of areas per frame, so the render loop locked and posted the surface dozens of times per frame and stalled on the buffer queue: the same 0.86 s roll ran at 11-12 fps median on the Z2465N in 1.5.0 and at 57-65 fps in 1.5.1 once the present is coalesced. The framebuffer already holds every area when the last flush runs, and LVGL swaps the back buffer after that call.",
+      "consequences": [
+        "One surface present per rendered frame; intermediate flushes only clear the flushing flag.",
+        "A frame with many invalidated areas costs one buffer-queue wait instead of one per area."
+      ],
+      "files": ["lvgl-android/src/main/cpp/lvgl_port.cpp"],
+      "symbols": ["display_flush_cb"],
+      "see_also": ["BC-002", "BC-055"],
+      "do_not": [
+        "Do not lock ANativeWindow or post in display_flush_cb for a non-final area of a DIRECT-mode refresh.",
+        "Do not skip lv_display_flush_ready() on an acknowledged area or LVGL stalls in draw_buf_flush()."
+      ],
+      "ai_hint": "If frame rate collapses when many objects invalidate, check the flush callback for per-area presents."
     }
   ]
 }

@@ -244,6 +244,8 @@ static void copy_pixels_rb_swap(uint32_t* __restrict__ dst,
 
 /* ---- Display / flush ----------------------------------------------------- */
 
+/* Presents once per rendered frame: only the last flush of a refresh posts.
+ * @breadcrumb BC-056 */
 static void display_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map) {
     (void)area;
     auto* engine = static_cast<Engine*>(lv_display_get_user_data(disp));
@@ -254,6 +256,17 @@ static void display_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t*
     /* Remember which buffer this frame landed in. captureFrame() snapshots it
      * on the LVGL thread, so it always reads a complete, non-tearing frame. */
     engine->lastFlushed = px_map;
+    /* In DIRECT mode LVGL calls the flush callback once per invalidated area,
+     * and every call here used to lock the surface, copy the WHOLE framebuffer
+     * and post it. Ten or forty moving groups produce dozens of areas per
+     * frame, so the surface was presented dozens of times per frame and the
+     * render loop stalled on the buffer queue. The framebuffer already holds
+     * every area by the time the last flush of a refresh runs: present once,
+     * on that call, and just acknowledge the earlier ones. [BC-056] */
+    if (!lv_display_flush_is_last(disp)) {
+        lv_display_flush_ready(disp);
+        return;
+    }
     /* Bail out during teardown so the UI thread never blocks on a lock held by
      * a dying render thread (fixes the System UI ANR). `paused` is deliberately
      * NOT checked here: a stale onPause from a previous activity must never

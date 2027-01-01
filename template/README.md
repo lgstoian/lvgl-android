@@ -122,7 +122,7 @@ Build the release you would upload with:
 
 ## After the library is published
 
-The dependency `com.lvgl.android:lvgl-android:1.5.0` is the same coordinate the
+The dependency `com.lvgl.android:lvgl-android:1.5.1` is the same coordinate the
 composite build substitutes locally. Once the library is published to a Maven
 repository, add that repository to `dependencyResolutionManagement` and remove
 the `includeBuild` block — the app keeps building unchanged.

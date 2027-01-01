@@ -699,8 +699,9 @@ static void test_timeline_visibility_and_zero_duration() {
     ui_play_timeline(1000, kJson);
     pump(20);
     /* A zero-duration track applies at once, but a discrete track waits for its
-     * start time. */
-    CHECK(lv_obj_get_style_transform_scale_x(g2, LV_PART_MAIN) == 512);
+     * start time. The outer groups are rendered from a baked snapshot image, so
+     * their transform lives on the lv_image widget. [BC-055] */
+    CHECK(lv_image_get_scale(g2) == 512);
     CHECK(lv_obj_is_hidden(flag));
 
     pump(150);
@@ -709,7 +710,7 @@ static void test_timeline_visibility_and_zero_duration() {
     CHECK(count_event("1000|vis|animEnd|0") == 1);
     /* The final frame is applied with the exact end value, visibility included. */
     CHECK(!lv_obj_is_hidden(flag));
-    CHECK(lv_obj_get_style_transform_scale_x(g2, LV_PART_MAIN) == 512);
+    CHECK(lv_image_get_scale(g2) == 512);
 
     ui_reset_app_screen();
     g_uiEvents.clear();
@@ -771,9 +772,13 @@ static void test_timeline_cancel_replace_and_reset() {
     if (rebuilt) {
         CHECK(lv_obj_get_x(rebuilt) == timeline_px(10));
         CHECK(lv_obj_get_y(rebuilt) == timeline_px(20));
-        CHECK(lv_obj_get_style_transform_scale_x(rebuilt, LV_PART_MAIN) == 384);
-        CHECK(lv_obj_get_style_transform_rotation(rebuilt, LV_PART_MAIN) == 100);
+        CHECK(lv_image_get_scale(rebuilt) == 384);
+        CHECK(lv_image_get_rotation(rebuilt) == 100);
         CHECK(lv_obj_get_style_opa(rebuilt, LV_PART_MAIN) == 255);
+        lv_point_t pv{};
+        lv_image_get_pivot(rebuilt, &pv);
+        CHECK(pv.x == timeline_px(30));
+        CHECK(pv.y == timeline_px(30));
     }
     pump(500);
     CHECK(g_uiEvents.empty());
@@ -815,6 +820,105 @@ static void test_timeline_reduced_motion_lands_immediately() {
     g_uiEvents.clear();
 }
 
+/* A nested face that only toggles visibility is re-baked into the parent's
+ * cached snapshot; a transform track on the nested group falls back to the
+ * live layer tree. [BC-055] */
+static uint32_t baked_pixel(lv_obj_t* img, int x, int y) {
+    const lv_draw_buf_t* buf = static_cast<const lv_draw_buf_t*>(lv_image_get_src(img));
+    if (!buf || !buf->data) return 0;
+    if (x < 0 || y < 0 || x >= static_cast<int>(buf->header.w) ||
+        y >= static_cast<int>(buf->header.h)) return 0;
+    const uint8_t* px = buf->data + static_cast<size_t>(y) * buf->header.stride +
+                        static_cast<size_t>(x) * 4;
+    return static_cast<uint32_t>(px[0]) | (static_cast<uint32_t>(px[1]) << 8) |
+           (static_cast<uint32_t>(px[2]) << 16) | (static_cast<uint32_t>(px[3]) << 24);
+}
+
+static void test_timeline_baked_groups_and_fallback() {
+    static const char* kJson =
+        "[{\"t\":\"canvas\",\"w\":300,\"h\":200,\"children\":["
+        "{\"id\":\"die\",\"t\":\"group\",\"x\":10,\"y\":10,\"w\":60,\"h\":60,\"children\":["
+        "{\"t\":\"rect\",\"x\":0,\"y\":0,\"w\":60,\"h\":60,\"radius\":8,"
+        "\"fill\":{\"k\":\"solid\",\"a\":16777215}},"
+        "{\"id\":\"face\",\"t\":\"group\",\"x\":20,\"y\":20,\"w\":20,\"h\":20,\"visible\":false,"
+        "\"children\":[{\"t\":\"rect\",\"x\":0,\"y\":0,\"w\":20,\"h\":20,\"radius\":0,"
+        "\"fill\":{\"k\":\"solid\",\"a\":16711680}}]}]}]}]";
+    static const char* kVisAndMove =
+        "{\"tag\":\"vis\",\"duration\":100,\"tracks\":["
+        "{\"node\":\"face\",\"prop\":\"vis\",\"from\":0,\"to\":1,\"start\":0,\"dur\":0},"
+        "{\"node\":\"die\",\"prop\":\"x\",\"from\":0,\"to\":10,\"start\":0,\"dur\":100,\"ease\":\"linear\"}"
+        "]}";
+    static const char* kNestedTransform =
+        "{\"tag\":\"live\",\"duration\":150,\"tracks\":["
+        "{\"node\":\"die\",\"prop\":\"rot\",\"from\":0,\"to\":45,\"start\":0,\"dur\":150,\"ease\":\"linear\"},"
+        "{\"node\":\"face\",\"prop\":\"x\",\"from\":0,\"to\":12,\"start\":0,\"dur\":150,\"ease\":\"linear\"}"
+        "]}";
+
+    UiTheme theme{};
+    ui_register_app_screen(1000, "", false, false, kJson);
+    g_uiEvents.clear();
+    launch_screen(1000, kDpi, theme);
+    pump(300);
+    lv_obj_update_layout(lv_screen_active());
+    pump(50);
+
+    lv_obj_t* die = ui_test_node("die");
+    lv_obj_t* die_src = ui_test_source_node("die");
+    lv_obj_t* face_src = ui_test_source_node("face");
+    CHECK(die != nullptr);
+    CHECK(die_src != nullptr);
+    CHECK(face_src != nullptr);
+    if (!die || !die_src || !face_src) {
+        ui_reset_app_screen();
+        g_uiEvents.clear();
+        return;
+    }
+    /* The root is rendered by a baked image; its live tree is in a wrapper. */
+    CHECK(die != die_src);
+    CHECK(lv_obj_get_parent(die_src) != lv_obj_get_parent(die));
+    CHECK(lv_obj_is_hidden(face_src));
+
+    const int base_x = lv_obj_get_x(die);
+    CHECK(base_x == timeline_px(10));
+    const int box_w = lv_image_get_src_width(die);
+    const int box_h = lv_image_get_src_height(die);
+    CHECK(box_w == timeline_px(60));
+    CHECK(box_h == timeline_px(60));
+    const int cx = box_w / 2;
+    const int cy = box_h / 2;
+    const uint32_t body_px = baked_pixel(die, cx, cy);
+    CHECK((body_px >> 24) != 0);
+    CHECK((body_px & 0x00FFFFFFu) == 0x00FFFFFFu);
+
+    /* Flipping the nested face dirties the cache and the next apply re-bakes
+     * the root's snapshot, so the pixel changes at the centre. */
+    ui_play_timeline(1000, kVisAndMove);
+    pump(20);
+    CHECK(!lv_obj_is_hidden(face_src));
+    CHECK(lv_obj_get_x(die) > base_x);
+    const uint32_t face_px = baked_pixel(die, cx, cy);
+    CHECK((face_px >> 24) != 0);
+    CHECK(face_px != body_px);
+    pump(300);
+    CHECK(count_event("1000|vis|animEnd|0") == 1);
+    CHECK(lv_obj_get_x(die) == base_x + timeline_px(10));
+
+    /* A transform track on the nested group cannot be baked; the root falls
+     * back to the live style-transform path for that timeline. */
+    g_uiEvents.clear();
+    ui_play_timeline(1000, kNestedTransform);
+    CHECK(ui_test_node("die") == ui_test_source_node("die"));
+    pump(75);
+    CHECK(lv_obj_get_style_transform_rotation(die_src, LV_PART_MAIN) > 0);
+    CHECK(lv_obj_get_x(face_src) > timeline_px(20));
+    pump(300);
+    CHECK(count_event("1000|live|animEnd|0") == 1);
+    CHECK(check_tree(lv_screen_active()) == 0);
+
+    ui_reset_app_screen();
+    g_uiEvents.clear();
+}
+
 static void test_group_geometry_and_lint() {
     static const char* kJson =
         "[{\"id\":\"outer\",\"t\":\"canvas\",\"w\":240,\"h\":160,\"children\":["
@@ -833,11 +937,13 @@ static void test_group_geometry_and_lint() {
     lv_obj_update_layout(lv_screen_active());
     pump(50);
 
-    lv_obj_t* g1 = ui_test_node("g1");
-    lv_obj_t* inner = ui_test_node("inner");
+    lv_obj_t* g1 = ui_test_source_node("g1");
+    lv_obj_t* inner = ui_test_source_node("inner");
+    lv_obj_t* g1_img = ui_test_node("g1");
     CHECK(g1 != nullptr);
     CHECK(inner != nullptr);
-    if (!g1 || !inner) {
+    CHECK(g1_img != nullptr);
+    if (!g1 || !inner || !g1_img) {
         ui_reset_app_screen();
         return;
     }
@@ -846,7 +952,14 @@ static void test_group_geometry_and_lint() {
     CHECK(lv_obj_get_width(g1) == timeline_px(80));
     /* The pivot is group-local and therefore inside the layer. */
     CHECK(lv_obj_get_style_transform_pivot_x(g1, LV_PART_MAIN) == timeline_px(40));
-    CHECK(lv_obj_get_style_transform_scale_x(g1, LV_PART_MAIN) == 384);
+    /* The live source keeps its built pose; the baked image carries it. */
+    CHECK(lv_obj_get_style_transform_scale_x(g1, LV_PART_MAIN) == 256);
+    CHECK(g1_img != g1);
+    CHECK(lv_image_get_scale(g1_img) == 384);
+    lv_point_t pv{};
+    lv_image_get_pivot(g1_img, &pv);
+    CHECK(pv.x == timeline_px(40));
+    CHECK(pv.y == timeline_px(40));
     /* Nested groups are real children of the outer group. */
     CHECK(lv_obj_get_parent(inner) == g1);
     /* Groups are decorative: a group must never swallow a tap from an ancestor. */
@@ -1200,6 +1313,7 @@ int main() {
         { "timeline_visibility_and_zero_duration", test_timeline_visibility_and_zero_duration },
         { "timeline_cancel_replace_and_reset", test_timeline_cancel_replace_and_reset },
         { "timeline_reduced_motion_lands_immediately", test_timeline_reduced_motion_lands_immediately },
+        { "timeline_baked_groups_and_fallback", test_timeline_baked_groups_and_fallback },
         { "group_geometry_and_lint", test_group_geometry_and_lint },
         { "fill_layout_matrix", test_fill_layout_matrix },
         { "layout_matrix", test_layout_matrix },

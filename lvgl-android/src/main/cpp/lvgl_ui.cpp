@@ -83,14 +83,60 @@ struct AnimBase {
     float scale = 1.f;
     int   opa = 255;
     bool  visible = true;
+    int   pivotX = 0, pivotY = 0;
+    /* Baked cache membership. The outermost animatable group in a canvas is a
+     * baked root (isBakedRoot) rendered by a cached snapshot image; every
+     * animatable node below it carries the root's id in bakedRoot. [BC-055] */
+    std::string bakedRoot;
+    bool  isBakedRoot = false;
     /* Last state pushed to the LVGL object. A style setter invalidates the
      * old and the new draw area even when the value did not change, and the
      * timeline timer ticks every 10 ms. Writing only what changed keeps a
      * node whose tracks do not touch a property (a face that only toggles
      * visibility, for example) from invalidating itself every tick. */
     AnimNodeState applied;
+    bool appliedValid = true;
 };
 static std::map<std::string, AnimBase> g_animBase;
+
+/* A baked group: the live tree (root inside a hidden wrapper) stays for
+ * re-snapshots, and an lv_image sibling draws the cached bitmap with its own
+ * rotation/scale/pivot API, which avoids LVGL's per-frame layer for every
+ * transformed container. Pivot and transforms are applied to the image in
+ * built coordinates; the snapshot stores children in the group's local frame. */
+struct BakedRoot {
+    std::string    id;
+    lv_obj_t*      image = nullptr;
+    lv_obj_t*      wrap = nullptr;
+    lv_obj_t*      root = nullptr;
+    lv_draw_buf_t* buf = nullptr;
+    bool           live = false;
+    bool           dirty = false;
+};
+static std::map<std::string, std::unique_ptr<BakedRoot>> g_bakedRoots;
+
+struct PendingBake {
+    std::string id;
+    lv_obj_t*   root = nullptr;
+    lv_obj_t*   parent = nullptr;
+    int32_t     index = 0;
+};
+static std::vector<PendingBake> g_pendingBakes;
+static int g_bakeDepth = 0;
+static std::string g_bakeRootId;
+
+static void clear_baked_roots() {
+    for (auto& kv : g_bakedRoots) {
+        if (kv.second && kv.second->buf) {
+            lv_draw_buf_destroy(kv.second->buf);
+            kv.second->buf = nullptr;
+        }
+    }
+    g_bakedRoots.clear();
+    g_pendingBakes.clear();
+    g_bakeDepth = 0;
+    g_bakeRootId.clear();
+}
 
 enum class AnimProp { X, Y, ROT, SCALE, OPA, VIS };
 enum class AnimEase { LINEAR, OUT_QUAD, OUT_CUBIC, IN_OUT_SINE, OUT_BACK, OUT_BOUNCE };
@@ -147,6 +193,7 @@ void ui_reset_app_screen() {
     g_nodeIds.clear();
     g_idToNode.clear();
     g_animBase.clear();
+    clear_baked_roots();
     g_currentAppScreen = -1;
 }
 
@@ -930,11 +977,122 @@ static lv_obj_t* build_shape(lv_obj_t* parent, const JsonValue& node, const std:
     return nullptr;
 }
 
+/* Turns a pending animatable group into a baked root: its children are
+ * snapshotted into an ARGB8888 bitmap once, the live tree moves into a hidden
+ * wrapper (kept for re-snapshots when a nested face flips visibility), and an
+ * lv_image sibling renders the bitmap with the image widget's own transform.
+ * Returns false if the snapshot cannot be made; the caller then restores the
+ * built transform on the live group. [BC-055] */
+static bool bake_make(const PendingBake& pb) {
+    lv_obj_t* root = pb.root;
+    auto base_it = g_animBase.find(pb.id);
+    if (!root || base_it == g_animBase.end()) return false;
+    AnimBase& base = base_it->second;
+    lv_obj_update_layout(root);
+    const int w = lv_obj_get_width(root);
+    const int h = lv_obj_get_height(root);
+    if (w <= 0 || h <= 0) {
+        LV_LOG_WARN("baked group '%s' skipped: size %dx%d", pb.id.c_str(), w, h);
+        return false;
+    }
+    /* The snapshot must be exactly the group's bounds: a draw area inflated by
+     * a style (border, shadow, built transform) would shift the pivot. */
+    lv_draw_buf_t* buf = lv_snapshot_create_draw_buf(root, LV_COLOR_FORMAT_ARGB8888);
+    if (!buf) {
+        LV_LOG_WARN("baked group '%s': no buffer for %dx%d", pb.id.c_str(), w, h);
+        return false;
+    }
+    if (static_cast<int>(buf->header.w) != w || static_cast<int>(buf->header.h) != h) {
+        LV_LOG_WARN("baked group '%s' skipped: snapshot %ux%u for %dx%d",
+                    pb.id.c_str(), (unsigned)buf->header.w, (unsigned)buf->header.h, w, h);
+        lv_draw_buf_destroy(buf);
+        return false;
+    }
+    lv_draw_buf_clear(buf, NULL);
+    if (lv_snapshot_take_to_draw_buf(root, LV_COLOR_FORMAT_ARGB8888, buf) != LV_RESULT_OK) {
+        LV_LOG_WARN("baked group '%s': snapshot failed", pb.id.c_str());
+        lv_draw_buf_destroy(buf);
+        return false;
+    }
+
+    auto br = std::make_unique<BakedRoot>();
+    br->id = pb.id;
+    br->root = root;
+    br->buf = buf;
+
+    /* The wrapper sits at the parent's origin so the root keeps its built
+     * coordinates; it is hidden so the live tree is never rendered. */
+    lv_obj_t* wrap = lv_obj_create(pb.parent);
+    lv_obj_set_style_pad_all(wrap, 0, 0);
+    lv_obj_set_style_border_width(wrap, 0, 0);
+    lv_obj_set_style_bg_opa(wrap, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(wrap, 0, 0);
+    lv_obj_remove_flag(wrap, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(wrap, 0, 0);
+    lv_obj_set_size(wrap, 1, 1);
+    ui_decorative(wrap);
+    lv_obj_add_flag(wrap, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_parent(root, wrap);
+
+    lv_obj_t* image = lv_image_create(pb.parent);
+    ui_decorative(image);
+    lv_obj_remove_flag(image, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_all(image, 0, 0);
+    lv_obj_set_style_border_width(image, 0, 0);
+    lv_obj_set_style_bg_opa(image, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(image, 0, 0);
+    lv_image_set_inner_align(image, LV_IMAGE_ALIGN_TOP_LEFT);
+    lv_image_set_src(image, buf);
+    lv_obj_set_size(image, w, h);
+    lv_obj_set_pos(image, base.x, base.y);
+    lv_image_set_pivot(image, base.pivotX, base.pivotY);
+    const int32_t s = static_cast<int32_t>(std::lround(base.scale * 256.f));
+    lv_image_set_scale(image, static_cast<uint32_t>(s < 1 ? 1 : s));
+    lv_image_set_rotation(image, static_cast<int32_t>(std::lround(base.rot * 10.f)));
+    lv_obj_set_style_opa(image, static_cast<lv_opa_t>(base.opa), 0);
+    if (!base.visible) lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+    /* Take the z-order of the group that was moved into the wrapper. */
+    lv_obj_move_to_index(image, pb.index);
+
+    br->wrap = wrap;
+    br->image = image;
+    br->dirty = false;
+    g_bakedRoots[pb.id] = std::move(br);
+    return true;
+}
+
+static void finalize_pending_bakes() {
+    const std::vector<PendingBake> pending = std::move(g_pendingBakes);
+    g_pendingBakes.clear();
+    for (const auto& pb : pending) {
+        if (bake_make(pb)) continue;
+        auto it = g_animBase.find(pb.id);
+        if (it == g_animBase.end()) continue;
+        AnimBase& b = it->second;
+        b.isBakedRoot = false;
+        b.bakedRoot.clear();
+        if (!pb.root) continue;
+        if (b.rot != 0.f) {
+            lv_obj_set_style_transform_rotation(
+                pb.root, static_cast<int32_t>(std::lround(b.rot * 10.f)), 0);
+        }
+        if (b.scale != 1.f) {
+            const int32_t s = static_cast<int32_t>(std::lround(b.scale * 256.f));
+            lv_obj_set_style_transform_scale_x(pb.root, s, 0);
+            lv_obj_set_style_transform_scale_y(pb.root, s, 0);
+        }
+        lv_obj_set_style_opa(pb.root, static_cast<lv_opa_t>(b.opa), 0);
+    }
+}
+
 /* A transformable group inside a canvas. Children use group-local coordinates.
  * The group is one LVGL object: rotating/scaling it transforms the layer that
  * contains its children, so an assembly (a die and its pips) moves as one.
  * Its pivot is group-local and therefore always inside the layer, which avoids
- * the clipping trap individual shapes hit when rotated about a remote point. */
+ * the clipping trap individual shapes hit when rotated about a remote point.
+ * The outermost animatable group is rendered from a baked snapshot image
+ * (finalize_pending_bakes); nested groups stay in the live tree and are baked
+ * into that snapshot. */
 static lv_obj_t* build_group(const JsonValue& node, lv_obj_t* parent) {
     const int x = shape_px(node.get("x").asFloat());
     const int y = shape_px(node.get("y").asFloat());
@@ -948,28 +1106,36 @@ static lv_obj_t* build_group(const JsonValue& node, lv_obj_t* parent) {
     lv_obj_set_scrollbar_mode(g, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_flag(g, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
+    const std::string id = node.get("id").asString();
+    const bool animatable = !id.empty();
+    const bool bakeRoot = animatable && g_bakeDepth == 0;
+    const std::string owning = bakeRoot ? id : g_bakeRootId;
+
     const float rot = node.get("rot").asFloat(0.f);
-    if (rot != 0.f) {
-        lv_obj_set_style_transform_rotation(g, static_cast<int32_t>(std::lround(rot * 10.f)), 0);
-    }
     const float scale = node.get("scale").asFloat(1.f);
-    if (scale != 1.f) {
-        const int32_t s = static_cast<int32_t>(std::lround(scale * 256.f));
-        lv_obj_set_style_transform_scale_x(g, s, 0);
-        lv_obj_set_style_transform_scale_y(g, s, 0);
+    if (!bakeRoot) {
+        if (rot != 0.f) {
+            lv_obj_set_style_transform_rotation(g, static_cast<int32_t>(std::lround(rot * 10.f)), 0);
+        }
+        if (scale != 1.f) {
+            const int32_t s = static_cast<int32_t>(std::lround(scale * 256.f));
+            lv_obj_set_style_transform_scale_x(g, s, 0);
+            lv_obj_set_style_transform_scale_y(g, s, 0);
+        }
     }
     /* Pivot is local to the group; style coordinates are local too. */
-    lv_obj_set_style_transform_pivot_x(g, shape_px(node.get("px").asFloat(node.get("w").asFloat() / 2.f)), 0);
-    lv_obj_set_style_transform_pivot_y(g, shape_px(node.get("py").asFloat(node.get("h").asFloat() / 2.f)), 0);
+    const int pivot_x = shape_px(node.get("px").asFloat(node.get("w").asFloat() / 2.f));
+    const int pivot_y = shape_px(node.get("py").asFloat(node.get("h").asFloat() / 2.f));
+    lv_obj_set_style_transform_pivot_x(g, pivot_x, 0);
+    lv_obj_set_style_transform_pivot_y(g, pivot_y, 0);
 
     int opa = node.get("opa").asInt(255);
     opa = opa < 0 ? 0 : (opa > 255 ? 255 : opa);
-    lv_obj_set_style_opa(g, static_cast<lv_opa_t>(opa), 0);
+    if (!bakeRoot) lv_obj_set_style_opa(g, static_cast<lv_opa_t>(opa), 0);
     const bool visible = node.get("visible").asBool(true);
     if (!visible) lv_obj_add_flag(g, LV_OBJ_FLAG_HIDDEN);
 
-    const std::string id = node.get("id").asString();
-    if (!id.empty()) {
+    if (animatable) {
         if (g_animBase.find(id) != g_animBase.end()) {
             /* Two animatable nodes with one id: the map keeps the last, so the
              * timeline would move one of them and the other would stay put. */
@@ -978,14 +1144,34 @@ static lv_obj_t* build_group(const JsonValue& node, lv_obj_t* parent) {
         }
         AnimBase b;
         b.x = x; b.y = y; b.rot = rot; b.scale = scale; b.opa = opa; b.visible = visible;
+        b.pivotX = pivot_x;
+        b.pivotY = pivot_y;
         b.applied.opa = opa;
         b.applied.visible = visible;
+        b.isBakedRoot = bakeRoot;
+        b.bakedRoot = owning;
         g_animBase[id] = b;
+        if (bakeRoot) {
+            PendingBake pb;
+            pb.id = id;
+            pb.root = g;
+            pb.parent = parent;
+            pb.index = lv_obj_get_index(g);
+            g_pendingBakes.push_back(pb);
+        }
     }
 
     const JsonValue& children = node.get("children");
     if (children.type == JsonValue::Array) {
+        const int savedDepth = g_bakeDepth;
+        const std::string savedRoot = g_bakeRootId;
+        if (bakeRoot) {
+            g_bakeDepth = savedDepth + 1;
+            g_bakeRootId = id;
+        }
         for (const auto& child : children.arr) build_node(child, g);
+        g_bakeDepth = savedDepth;
+        g_bakeRootId = savedRoot;
     }
     return g;
 }
@@ -1255,6 +1441,7 @@ static void apply_update(lv_obj_t* obj, const JsonValue& v) {
  *
  * @breadcrumb BC-049
  * @breadcrumb BC-054
+ * @breadcrumb BC-055
  */
 
 static float ease_anim(AnimEase e, float t) {
@@ -1287,20 +1474,23 @@ static float ease_anim(AnimEase e, float t) {
     }
 }
 
-static void apply_anim_state(lv_obj_t* obj, AnimBase& base, const AnimNodeState& st) {
+/* Live path: the LVGL group object carries style transforms, so LVGL layers
+ * its children per frame. Used when baked rendering is unavailable or a
+ * timeline animates a nested descendant's transform. [BC-054] */
+static void apply_live_state(lv_obj_t* obj, AnimBase& base, const AnimNodeState& st, bool force) {
     if (!obj) return;
     AnimNodeState& last = base.applied;
-    if (st.dx != last.dx || st.dy != last.dy) {
+    if (force || st.dx != last.dx || st.dy != last.dy) {
         lv_obj_set_pos(obj, base.x + shape_px(st.dx), base.y + shape_px(st.dy));
         last.dx = st.dx;
         last.dy = st.dy;
     }
-    if (st.rot != last.rot) {
+    if (force || st.rot != last.rot) {
         lv_obj_set_style_transform_rotation(
             obj, static_cast<int32_t>(std::lround((base.rot + st.rot) * 10.f)), 0);
         last.rot = st.rot;
     }
-    if (st.scale != last.scale) {
+    if (force || st.scale != last.scale) {
         const float sc = base.scale * st.scale;
         const int32_t s = static_cast<int32_t>(std::lround(sc * 256.f));
         lv_obj_set_style_transform_scale_x(obj, s, 0);
@@ -1308,14 +1498,117 @@ static void apply_anim_state(lv_obj_t* obj, AnimBase& base, const AnimNodeState&
         last.scale = st.scale;
     }
     const int opa = st.opa < 0 ? 0 : (st.opa > 255 ? 255 : st.opa);
-    if (opa != last.opa) {
+    if (force || opa != last.opa) {
         lv_obj_set_style_opa(obj, static_cast<lv_opa_t>(opa), 0);
         last.opa = opa;
     }
-    if (st.visible != last.visible) {
-        if (st.visible) lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
-        else            lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-        last.visible = st.visible;
+    const bool vis = st.visible && (base.scale * st.scale) > 0.f;
+    if (force || vis != last.visible) {
+        if (vis) lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+        last.visible = vis;
+    }
+    base.appliedValid = true;
+}
+
+/* Baked path: the cached bitmap is drawn by the lv_image widget, which
+ * transforms the image directly in software instead of layering the group's
+ * children for every frame. [BC-055] */
+static void apply_baked_state(BakedRoot* br, AnimBase& base, const AnimNodeState& st) {
+    lv_obj_t* img = br ? br->image : nullptr;
+    if (!img) return;
+    const bool force = !base.appliedValid;
+    AnimNodeState& last = base.applied;
+    if (force || st.dx != last.dx || st.dy != last.dy) {
+        lv_obj_set_pos(img, base.x + shape_px(st.dx), base.y + shape_px(st.dy));
+        last.dx = st.dx;
+        last.dy = st.dy;
+    }
+    if (force || st.rot != last.rot) {
+        lv_image_set_rotation(img, static_cast<int32_t>(std::lround((base.rot + st.rot) * 10.f)));
+        last.rot = st.rot;
+    }
+    const float applied_scale = base.scale * st.scale;
+    if (force || st.scale != last.scale) {
+        int32_t s = static_cast<int32_t>(std::lround(applied_scale * 256.f));
+        if (s < 1) s = 1;
+        lv_image_set_scale(img, static_cast<uint32_t>(s));
+        last.scale = st.scale;
+    }
+    const int opa = st.opa < 0 ? 0 : (st.opa > 255 ? 255 : st.opa);
+    if (force || opa != last.opa) {
+        lv_obj_set_style_opa(img, static_cast<lv_opa_t>(opa), 0);
+        last.opa = opa;
+    }
+    const bool vis = st.visible && applied_scale > 0.f;
+    if (force || vis != last.visible) {
+        if (vis) lv_obj_clear_flag(img, LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
+        last.visible = vis;
+    }
+    base.appliedValid = true;
+}
+
+static void apply_anim_state(lv_obj_t* obj, AnimBase& base, const AnimNodeState& st) {
+    if (!base.bakedRoot.empty()) {
+        auto br_it = g_bakedRoots.find(base.bakedRoot);
+        if (br_it != g_bakedRoots.end() && br_it->second && !br_it->second->live) {
+            BakedRoot* br = br_it->second.get();
+            if (base.isBakedRoot) {
+                apply_baked_state(br, base, st);
+                return;
+            }
+            /* A descendant of a baked root can only toggle visibility in
+             * place; the enclosing snapshot is refreshed once per change. */
+            const bool force = !base.appliedValid;
+            bool changed = false;
+            if (force || st.visible != base.applied.visible) {
+                if (!obj) return;
+                if (st.visible) lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+                else            lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+                base.applied.visible = st.visible;
+                base.appliedValid = true;
+                changed = true;
+            }
+            if (changed) br->dirty = true;
+            return;
+        }
+    }
+    apply_live_state(obj, base, st, !base.appliedValid);
+}
+
+/* Re-snapshots every baked root whose nested visibility changed. */
+static void flush_dirty_bakes() {
+    for (auto& kv : g_bakedRoots) {
+        BakedRoot* br = kv.second.get();
+        if (!br || br->live || !br->dirty || !br->buf || !br->root) continue;
+        br->dirty = false;
+        lv_draw_buf_clear(br->buf, NULL);
+        if (lv_snapshot_take_to_draw_buf(br->root, LV_COLOR_FORMAT_ARGB8888, br->buf) != LV_RESULT_OK) {
+            LV_LOG_WARN("baked group '%s': snapshot refresh failed", br->id.c_str());
+            continue;
+        }
+        if (br->image) lv_obj_invalidate(br->image);
+    }
+}
+
+/* Gives up on the cache for one root: the live group tree is shown again and
+ * every node under it must be written on the next apply. */
+static void unbake_root(BakedRoot* br) {
+    if (!br || br->live) return;
+    br->live = true;
+    br->dirty = false;
+    if (br->image) {
+        lv_obj_delete(br->image);
+        br->image = nullptr;
+    }
+    if (br->wrap) lv_obj_clear_flag(br->wrap, LV_OBJ_FLAG_HIDDEN);
+    if (br->buf) {
+        lv_draw_buf_destroy(br->buf);
+        br->buf = nullptr;
+    }
+    for (auto& kv : g_animBase) {
+        if (kv.second.bakedRoot == br->id) kv.second.appliedValid = false;
     }
 }
 
@@ -1361,6 +1654,7 @@ static void apply_timeline_at(NativeTimeline& tl, uint32_t elapsed, bool final_f
         if (base_it == g_animBase.end() || obj_it == g_idToNode.end()) continue;
         apply_anim_state(obj_it->second, base_it->second, kv.second);
     }
+    flush_dirty_bakes();
 }
 
 /* Resets every animatable node to its built state before a new timeline. */
@@ -1373,6 +1667,7 @@ static void reset_anim_nodes() {
         base.visible = kv.second.visible;
         apply_anim_state(obj_it->second, kv.second, base);
     }
+    flush_dirty_bakes();
 }
 
 static void timeline_timer_cb(lv_timer_t* timer) {
@@ -1442,7 +1737,6 @@ static void play_timeline_impl(int screen_id, const char* json) {
     if (root.type != JsonValue::Object) return;
 
     cancel_timeline_for(screen_id);
-    reset_anim_nodes();
 
     auto tl = std::make_unique<NativeTimeline>();
     tl->screen_id = screen_id;
@@ -1471,6 +1765,20 @@ static void play_timeline_impl(int screen_id, const char* json) {
             tl->tracks.push_back(std::move(tr));
         }
     }
+    /* A baked root serves its own transforms and descendant visibility from
+     * the cached bitmap; a transform or opacity track on a descendant needs
+     * the live layer tree, so that root falls back once, before resetting. */
+    for (const auto& tr : tl->tracks) {
+        if (tr.prop == AnimProp::VIS) continue;
+        auto base_it = g_animBase.find(tr.node);
+        if (base_it == g_animBase.end()) continue;
+        const AnimBase& b = base_it->second;
+        if (b.bakedRoot.empty() || b.isBakedRoot) continue;
+        auto br_it = g_bakedRoots.find(b.bakedRoot);
+        if (br_it != g_bakedRoots.end()) unbake_root(br_it->second.get());
+    }
+    reset_anim_nodes();
+
     if (tl->tracks.empty()) {
         ui_emit_event(screen_id, tl->tag.c_str(), "animEnd", 0);
         return;
@@ -1508,6 +1816,17 @@ void ui_play_timeline(int screen_id, const char* json) {
 
 lv_obj_t* ui_test_node(const char* id) {
     if (!id || !*id) return nullptr;
+    auto br_it = g_bakedRoots.find(id);
+    if (br_it != g_bakedRoots.end() && br_it->second && !br_it->second->live &&
+        br_it->second->image) {
+        return br_it->second->image;
+    }
+    auto it = g_idToNode.find(id);
+    return it == g_idToNode.end() ? nullptr : it->second;
+}
+
+lv_obj_t* ui_test_source_node(const char* id) {
+    if (!id || !*id) return nullptr;
     auto it = g_idToNode.find(id);
     return it == g_idToNode.end() ? nullptr : it->second;
 }
@@ -1539,6 +1858,7 @@ bool ui_build_app_screen(int screen_id, int dpi) {
     g_nodeIds.clear();
     g_idToNode.clear();
     g_animBase.clear();
+    clear_baked_roots();
 
     lv_obj_t* screen = ui_begin_screen(dpi);
 
@@ -1576,6 +1896,13 @@ bool ui_build_app_screen(int screen_id, int dpi) {
                 lv_obj_set_style_max_width(lv_obj_get_child(screen, i), max_w, 0);
             }
         }
+    }
+
+    /* Layout first so every group has final coordinates, then bake the
+     * animatable roots once into their cached snapshot images. [BC-055] */
+    if (!g_pendingBakes.empty()) {
+        lv_obj_update_layout(screen);
+        finalize_pending_bakes();
     }
     return true;
 }

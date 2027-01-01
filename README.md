@@ -168,8 +168,10 @@ APK: `app/build/outputs/apk/debug/app-universal-debug.apk`
 
 Screenshots captured on a physical Android 14 device (640x960, 240 dpi) and a
 1080x2392 @ 480 dpi Android 16 device, both from the v1.4.3 release build. The
-v1.5.0 **Timeline Demo** (canvas groups and native timelines, screen 1005) was
-walked on the Z2465N: see [screenshots/hardware/v150/QA.md](screenshots/hardware/v150/QA.md).
+**Timeline Demo** (canvas groups and native timelines, screen 1005) was walked
+on the Z2465N in both releases: see
+[screenshots/hardware/v151/QA.md](screenshots/hardware/v151/QA.md) and
+[screenshots/hardware/v150/QA.md](screenshots/hardware/v150/QA.md).
 The verdict documents are under
 [screenshots/hardware/v143/QA.md](screenshots/hardware/v143/QA.md),
 [screenshots/hardware/v142/QA.md](screenshots/hardware/v142/QA.md) and

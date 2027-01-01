@@ -7,17 +7,17 @@ Budget: 4 MB per ABI APK, 6 MB universal (Play AAB included when built). Measure
 
 | Artifact | Size | Budget | Status |
 | --- | --- | --- | --- |
-| `app-arm64-v8a-release.apk` | 1.4 MB | 4 MB | OK |
-| `app-universal-release.apk` | 2.19 MB | 6 MB | OK |
-| `app-x86_64-release.apk` | 1.42 MB | 4 MB | OK |
-| `app-release.aab` | 4.4 MB | 6 MB | OK |
+| `app-arm64-v8a-release.apk` | 1.41 MB | 4 MB | OK |
+| `app-universal-release.apk` | 2.2 MB | 6 MB | OK |
+| `app-x86_64-release.apk` | 1.43 MB | 4 MB | OK |
+| `app-release.aab` | 4.43 MB | 6 MB | OK |
 
 Largest entries of the universal APK:
 
 | Entry | Bytes |
 | --- | --- |
-| lib/x86_64/liblvgl_android.so | 2,143,208 |
-| lib/arm64-v8a/liblvgl_android.so | 2,114,520 |
+| lib/x86_64/liblvgl_android.so | 2,156,792 |
+| lib/arm64-v8a/liblvgl_android.so | 2,127,032 |
 | classes.dex | 792,960 |
 | resources.arsc | 107,388 |
 | kotlin/kotlin.kotlin_builtins | 18,640 |

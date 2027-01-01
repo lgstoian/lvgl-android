@@ -1,0 +1,11 @@
+{
+    "serial":  "324450843961",
+    "model":  "Z2465N",
+    "sdk":  "36",
+    "size":  "Physical size: 1080x2392",
+    "density":  "Physical density: 480",
+    "refresh":  "panel modes 60/90/120 Hz; LvglMotionConfig polled 120.00001 Hz while rolling and 60.0 Hz idle (see QA.md)",
+    "animator":  "null (unset -> 1.0)",
+    "transition":  "1.0",
+    "window":  "1.0"
+}

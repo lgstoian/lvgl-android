@@ -5,6 +5,43 @@ All notable changes to the LVGL Android Framework are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2027-01-01
+
+Performance release for animated assemblies. Two rendering fixes make the same
+0.86 s roll run at 57-65 fps median on the Z2465N instead of 11-12 fps, with one
+surface present per rendered frame and a baked snapshot cache for animated
+groups. VersionCode 13.
+
+### Fixed
+
+- **The surface is presented once per rendered frame.** In DIRECT mode LVGL
+  calls the flush callback once per invalidated area, and `display_flush_cb()`
+  ignored the area and locked, copied the whole framebuffer and posted the
+  surface on every call. Ten or forty moving groups invalidate dozens of areas
+  per frame, so the render loop stalled on the buffer queue. Non-final flushes
+  now only acknowledge the flush and the present happens on the last flush of
+  the refresh (`lv_display_flush_is_last`). [BC-056]
+- **Animated groups render from a baked snapshot image.** The outermost
+  animatable group in a canvas is snapshotted once into an ARGB8888 draw buffer
+  and drawn by an `lv_image` sibling using the image widget's rotation/scale/
+  pivot API instead of re-layering the live tree every frame. Nested groups
+  whose visibility is animated re-snapshot their root once per change; a
+  transform or opacity track on a nested group falls back that root to the live
+  layer path. The public timeline API is unchanged. [BC-055]
+
+### Added
+
+- Native regression tests for baked groups: snapshot pixels update when a
+  nested face flips visibility, root transforms move the image, and a nested
+  transform track unbakes the root to the live path.
+
+### Changed
+
+- Measured on the Z2465N (1080x2392 @ 480 dpi, Android 16, release APK, 20 s of
+  repeated rolls): Roll 1 **112 fps** median, Roll 10 **65 fps** (was 11), Roll
+  40 **57 fps** (was 12), 0 stalls, max frame 37-38 ms. Details and logs in
+  `docs/performance.md` and `screenshots/hardware/v151/`.
+
 ## [1.5.0] - 2026-12-31
 
 Animated assemblies: app screens can now put a body, pips and a face inside one

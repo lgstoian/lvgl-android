@@ -1,7 +1,7 @@
 # Public API reference
 
 Concise reference for the public Kotlin API in `com.lvgl.android`, updated for
-**v1.5.0**. It documents only what exists in
+**v1.5.1**. It documents only what exists in
 `lvgl-android/src/main/java/com/lvgl/android/` — internal helpers such as the
 accessibility node provider are deliberately not listed. For a step-by-step
 walkthrough see [quickstart.md](quickstart.md); for the architecture and trade
@@ -254,6 +254,12 @@ built scale** (applied = built * track), so a group built at 1.5 that settles at
 track value 1.0 lands at 1.5x. With the system animator duration scale at 0 the
 final frame is applied at once and one `AnimationEnd` is emitted, with no timer
 and no intermediate frames.
+
+The outermost animatable group in a canvas is cached as a snapshot bitmap and
+drawn with the image widget's transform [BC-055]; this is transparent to the
+app. A nested group with a `VISIBILITY` track stays on the cached path (the
+root is re-snapshotted when the visibility flips); a transform or opacity track
+on a nested group switches that root to the live layer tree for that timeline.
 
 ### Typography and glyph coverage
 

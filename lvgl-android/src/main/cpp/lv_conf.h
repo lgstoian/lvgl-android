@@ -118,7 +118,10 @@ extern "C" {
 #define LV_USE_PERF_MONITOR     0
 #define LV_USE_MEM_MONITOR      0
 
-#define LV_USE_SNAPSHOT         0
+/* Baked canvas groups snapshot a group's children into an ARGB8888 draw
+ * buffer once and animate that cached bitmap instead of layering the live
+ * object tree every frame. See BC-055. */
+#define LV_USE_SNAPSHOT         1
 
 #define LV_USE_PROFILER         0
 

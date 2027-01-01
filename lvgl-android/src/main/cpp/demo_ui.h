@@ -371,6 +371,11 @@ lv_obj_t* ui_home_sidebar();
  * while a native timeline runs; the port never calls it. Dangles if the screen
  * was rebuilt since, so use it immediately. */
 lv_obj_t* ui_test_node(const char* id);
+/* Test hook: the live source object of an app-screen node id (the original
+ * group under its wrapper, even when it is rendered from a baked snapshot).
+ * The host-side tests use it for geometry and tree checks; the port never
+ * calls it. */
+lv_obj_t* ui_test_source_node(const char* id);
 void ui_layout_report(lv_obj_t* root);   /* logcat warnings (debug builds) */
 void ui_layout_report_json(lv_obj_t* root, char* buf, size_t len);
 void ui_layout_lint_set_enabled(bool enabled);

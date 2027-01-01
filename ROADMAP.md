@@ -1,8 +1,8 @@
 # LVGL Android Framework - Development Roadmap
 
-> Revised: 2026-12-31
-> Current release: v1.5.0 (versionCode 12)
-> Next milestone: v1.5.1 - image pipeline, per-screen lint opt-out, glyph lint
+> Revised: 2027-01-01
+> Current release: v1.5.1 (versionCode 13)
+> Next milestone: v1.6.0 - image pipeline, per-screen lint opt-out, glyph lint
 > for drawing text
 > This document is a plan, not a changelog. Release history lives in
 > [CHANGELOG.md](CHANGELOG.md) and the v1.0.0-v1.3.1 tags.
@@ -193,6 +193,15 @@ undocumented public types in `docs/public-api.md`.
 - Template/generator: one version source, 64-bit ABI note, AndroidX note,
   overwrite protection (done), package validation (done).
 - Refresh the quickstart.
+
+### Phase 38 - Animated assembly performance (P1) - DONE (v1.5.1)
+
+- Baked snapshot cache for animatable canvas groups with nested-visibility
+  re-snapshot and a live fallback for nested transforms. [BC-055]
+- One surface present per rendered frame instead of one per invalidated area:
+  the 0.86 s roll moved from 11-12 fps to 57-65 fps median on the Z2465N. [BC-056]
+- Native tests for the baked cache pixels, visibility refresh and fallback;
+  hardware QA and perf evidence in `screenshots/hardware/v151/`.
 
 ### Phase 37 - Animated assemblies (P1) - DONE (v1.5.0)
 

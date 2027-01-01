@@ -1,6 +1,6 @@
 # Performance measurement and honest caveats
 
-> Applies to v1.5.0. This page explains how to measure LVGL rendering with
+> Applies to v1.5.1. This page explains how to measure LVGL rendering with
 > `LvglPerformanceMonitor`, what to expect on real hardware, and where a custom
 > render thread has costs. Section 2 records a **measured** run on two physical
 > devices; no emulator or estimated figure is presented as a result.
@@ -108,6 +108,46 @@ of the run: the first frame after `start()` is a warm-up and is excluded, and a
 gap of a second or more is reported as a **stall** instead of a frame time, so
 a screen build or a cold start cannot inflate the average.
 
+### v1.5.1 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi)
+
+The same **Timeline Demo** (1005), the same 20 s repeated-roll exercise and a
+release APK, after the two 1.5.1 rendering fixes: one surface present per
+rendered frame [BC-056] and baked snapshot images for animated groups [BC-055].
+Raw logs and summaries are in `screenshots/hardware/v151/perf-z2465n/`.
+
+| Action | FPS (median of 1 s windows) | Frame time avg / min / max (ms) | Stalls | PSS before -> after |
+| --- | --- | --- | --- | --- |
+| Roll 1 (1 die) | 112 | 10 / 0 / 37 | 0 | 58.3 -> 59.4 MB |
+| Roll 10 (10 dice) | 65 | 14 / 0 / 37 | 0 | 60.5 -> 63.1 MB |
+| Roll 40 (40 dice, 3x14 canvas) | 57 | 16 / 0 / 38 | 0 | 56.8 -> 75.6 MB |
+
+For comparison, the v1.5.0 medians on the same device and exercise were
+112 -> 104 (1 die), 11 (10 dice) and 12 fps (40 dice).
+
+- **What moved the numbers: the present.** In DIRECT mode LVGL flushes once per
+  invalidated area. The port ignored the area, copied the whole framebuffer and
+  posted the surface on every call, so 10-40 moving groups meant dozens of
+  surface posts per frame and the render loop stalled on the buffer queue. The
+  port now posts once, on `lv_display_flush_is_last(disp)` [BC-056]. This is
+  the dominant fix and it benefits every screen with many invalidated areas.
+- **Baked groups cut the render work further.** The outermost animatable group
+  of each assembly is snapshotted once into an ARGB8888 draw buffer and drawn by
+  an `lv_image` sibling with the image widget's own rotation/scale/pivot API
+  [BC-055]; nested visibility tracks re-snapshot their root once per change and
+  nested transform/opacity tracks fall back to the live layer tree.
+- **Refresh rate:** the panel still switched to 120 Hz while rolling (motion log
+  `refreshHz=120.00001 frameInterval=8.333333ms`, pacing `interval=8.33ms`
+  during the exercise and `16.67ms` after it). One die therefore reaches 112 fps
+  median; 10 and 40 dice now hold 65 / 57 fps median at 60 Hz-equivalent budget
+  with a 37-38 ms maximum frame and 0 stalls.
+- **Memory:** a 60 s continuous Roll 40 run sampled with `dumpsys meminfo` stayed
+  flat after warm-up: 57.0 MB before rolling, 71.9 MB at 15 s, 71.9 MB at 30 s,
+  71.9 MB at 45 s and 71.9 MB at 60 s (the step includes the snapshot buffers,
+  about 5.2 MB for 40 60 dp dice at 3x density).
+- **What is not claimed:** these are software-rendered numbers on one device at
+  1080x2392; a different density/panel or a larger number of simultaneously
+  visible groups must be measured again.
+
 ### v1.5.0 - Z2465N (arm64-v8a, Android 16 / API 36, 1080x2392 @ 480 dpi)
 
 The **Timeline Demo** screen (1005) with the release APK, 20 s of repeated taps
@@ -146,7 +186,8 @@ How to read these numbers:
   small invalidated areas cost one surface flush each, while LVGL's default
   32-entry buffer overflow produces one full-screen flush. The default buffer is
   kept. A baked group/layer cache is the next optimisation for multi-die
-  animation; no layer-cache flag ships in 1.5.0.
+  animation; no layer-cache flag ships in 1.5.0. (Delivered in 1.5.1 together
+  with the one-present-per-frame fix; see the v1.5.1 table above.)
 - **Memory after animation is heap retention, not a per-frame leak:** the PSS
   increase matches the peak simultaneous layers (about 19 MB with 16 visible
   dice animated) and stays flat when rolls continue (checked over 60 s of
@@ -284,11 +325,11 @@ GPU-backed phone.
   produce; it is the honest explanation of "58 FPS on a 60 Hz panel" instead of
   a guess, and it is measured rather than assumed.
 - **Animated canvas groups cost per visible group.** A timeline tick writes
-  only changed properties [BC-054], but LVGL still renders every transformed
-  group into a software layer each frame (~8 ms per 60 dp group at 480 dpi on
-  the Z2465N). One or a few moving groups are cheap; ten or forty visible groups
-  on a 1080x2392 panel fall to ~11-12 fps. The v1.5.0 Timeline Demo numbers are
-  in section 2.
+  only changed properties [BC-054] and the surface is presented once per frame
+  [BC-056]. Since v1.5.1 the outermost animatable groups are also baked into
+  snapshot images [BC-055], which brought ten and forty rolled dice on the
+  Z2465N from 11-12 fps to 65 / 57 fps median. The v1.5.1 measurements are in
+  section 2.
 - **A text update inside a canvas repaints the whole canvas.** A shape
   transform (rotationDeg) repaints only that shape's own layer, which is cheap;
   a text node is part of the canvas's layer, so changing its string repaints
